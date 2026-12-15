@@ -1,0 +1,29 @@
+# Models are downloaded by the app, never committed
+*.onnx
+*.bin
+*.pt
+*.nara
+models/
+
+# Flutter / Dart
+.dart_tool/
+build/
+.pub-cache/
+.flutter-plugins*
+.packages
+
+# Rust
+target/
+Cargo.lock.orig
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+*.swp
+
+# Secrets / signing
+*.keystore
+*.jks
+key.properties
+.env
