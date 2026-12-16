@@ -1,0 +1,28 @@
+name: mm_speech
+description: "Mm Speech — free offline Burmese language toolkit (dictation, transcription + subtitles, AI voice, Zawgyi/Unicode) for Android, Windows, macOS and Linux. Flutter UI + Rust core, on-device models, no API."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  # Pinned to the version proven in Mm Cut; Rust side pins the same.
+  flutter_rust_bridge: 2.11.1
+  # Cargokit FFI plugin that compiles/links rust_core on
+  # Android/Linux/macOS/Windows.
+  mm_speech_core:
+    path: rust_builder
+  # App documents/support directories for downloaded model packs.
+  path_provider: 2.1.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

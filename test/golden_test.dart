@@ -1,0 +1,55 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mm_speech/core/model_catalog.dart';
+import 'package:mm_speech/core/model_manager.dart';
+import 'package:mm_speech/main.dart';
+
+void main() {
+  // Golden PNGs are binary and cannot travel through the UTF-8 snapshot
+  // push route; they are generated locally (--update-goldens) and this
+  // suite skips where they are absent (e.g. CI).
+  final hasGoldens = File('test/goldens/phone_light.png').existsSync();
+
+  late Directory tmp;
+  setUp(() async {
+    tmp = await Directory.systemTemp.createTemp('mm_speech_golden');
+  });
+  tearDown(() async {
+    if (await tmp.exists()) await tmp.delete(recursive: true);
+  });
+
+  Future<void> shot(
+    WidgetTester tester,
+    String name,
+    Size size,
+    Brightness brightness,
+  ) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.platformBrightnessTestValue = brightness;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
+    await tester.pumpWidget(MmSpeechApp(modelManager: manager));
+    await tester.pump();
+    await expectLater(
+      find.byType(MmSpeechApp),
+      matchesGoldenFile('goldens/$name.png'),
+    );
+  }
+
+  testWidgets('golden phone light', skip: !hasGoldens, (t) async {
+    await shot(t, 'phone_light', const Size(390, 844), Brightness.light);
+  });
+  testWidgets('golden phone dark', skip: !hasGoldens, (t) async {
+    await shot(t, 'phone_dark', const Size(360, 800), Brightness.dark);
+  });
+  testWidgets('golden desktop light', skip: !hasGoldens, (t) async {
+    await shot(t, 'desktop_light', const Size(1280, 800), Brightness.light);
+  });
+  testWidgets('golden desktop dark', skip: !hasGoldens, (t) async {
+    await shot(t, 'desktop_dark', const Size(1280, 800), Brightness.dark);
+  });
+}

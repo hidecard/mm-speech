@@ -1,26 +1,64 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
 # Models are downloaded by the app, never committed
 *.onnx
 *.bin
 *.pt
 *.nara
-models/
+/models/
 
-# Flutter / Dart
-.dart_tool/
-build/
-.pub-cache/
-.flutter-plugins*
-.packages
+# Generated binary assets (tool/bootstrap_binaries.py; UTF-8 push route)
+android/app/src/main/res/mipmap-*/ic_launcher.png
+android/gradle/wrapper/gradle-wrapper.jar
+macos/Runner/Assets.xcassets/AppIcon.appiconset/*.png
+windows/runner/resources/app_icon.ico
 
 # Rust
-target/
-Cargo.lock.orig
-
-# Editors / OS
-.idea/
-.vscode/
-.DS_Store
-*.swp
+rust_core/target/
 
 # Secrets / signing
 *.keystore
@@ -28,5 +66,5 @@ Cargo.lock.orig
 key.properties
 .env
 
-__pycache__/
-*.pyc
+# Golden renders are local QA evidence (binary; see test/golden_test.dart)
+test/goldens/*.png

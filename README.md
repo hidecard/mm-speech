@@ -29,16 +29,25 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **M0 model spike done; app not built yet.** The plan is in
-[docs/PLAN.md](docs/PLAN.md). The M0 spike
-([docs/M0-SPIKE.md](docs/M0-SPIKE.md)) compared Burmese ASR engines on real
-human speech (FLEURS + OpenSLR-80): freococo `myanmar_asr` ONNX reached
-1.0–1.5% CER at RTF ~0.05–0.09 on short clips, while both Burmese
-fine-tuned Whisper models timed out on most clips with far worse CER.
-Recommendation: freococo (fp16 pack, 39 MB) as the single ASR engine for
-Dictate + Transcribe, pending owner listening approval and a real-phone
-benchmark in M1. There is no installable app yet; do not expect release
-downloads until the M5 milestone.
+🚧 **M1 skeleton (v0.1.0, unreleased).** The Flutter + Rust app shell
+builds for all four platforms in CI: home with the four tools (honest
+milestone placeholders — no fake AI output), a model manager with
+SHA-256-verified pack installs, and the Rust core linked in-process via
+flutter_rust_bridge. The M0 model spike is done: **freecoco fp16 is the
+sole ASR engine** (CER 1.50% on real human Burmese speech; Whisper
+dropped from v1). The fp16 pack is not hosted yet, so Dictate/Transcribe
+land in M2 once hosting + the ONNX engine are wired. Plan, spike report
+and architecture: [docs/PLAN.md](docs/PLAN.md),
+[docs/M0-SPIKE.md](docs/M0-SPIKE.md),
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+After cloning, generate binary assets (icons, Gradle wrapper) once:
+
+```sh
+python3 tool/bootstrap_binaries.py
+flutter pub get
+flutter run
+```
 
 ## How it will work
 

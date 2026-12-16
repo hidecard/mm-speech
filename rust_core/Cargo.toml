@@ -1,0 +1,17 @@
+[package]
+name = "mm_speech_core"
+version = "0.1.0"
+edition = "2021"
+description = "Mm Speech core: Burmese ASR model catalog, SHA-256 verification, subtitle (SRT) writing. Pure std, on-device, no API."
+license = "MIT"
+
+# Core logic is pure std; the only crate is flutter_rust_bridge for the
+# Dart<->Rust bindings generated from api.rs. The ONNX Runtime ASR engine
+# arrives behind api.rs in M2.
+[dependencies]
+flutter_rust_bridge = "=2.11.1"
+
+[lib]
+name = "mm_speech_core"
+path = "src/lib.rs"
+crate-type = ["lib", "cdylib", "staticlib"]
