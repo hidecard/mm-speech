@@ -15,10 +15,22 @@ import 'model_catalog.dart';
 
 bool _rustCoreReady = false;
 String? _rustCoreVersion;
+String? _rustCoreError;
 List<ModelPack>? _rustCatalog;
 
 bool get rustCoreReady => _rustCoreReady;
 String? get rustCoreVersion => _rustCoreVersion;
+
+/// Exact init failure, shown in the UI. v0.3.0 hid this behind a
+/// generic "not loaded" and the real cause (dlopen: libc++_shared.so
+/// missing from the APK) was invisible from the phone screenshot.
+String? get rustCoreError => _rustCoreError;
+
+/// One-line core status for Home/Models: version when loaded, the
+/// exact init error when not.
+String get rustCoreStatusLabel => _rustCoreReady
+    ? 'Rust core $_rustCoreVersion'
+    : 'Rust core failed to load: ${_rustCoreError ?? 'unknown error'}';
 
 /// Catalog from the Rust core when it answered, else the Dart mirror.
 List<ModelPack> get effectiveCatalog => _rustCatalog ?? fallbackCatalog;
@@ -30,10 +42,12 @@ Future<bool> tryInitRustCore() async {
     _rustCoreVersion = await rust_api.coreVersion();
     _rustCatalog = parseCatalogJson(await rust_api.modelCatalogJson());
     _rustCoreReady = true;
-  } catch (_) {
+    _rustCoreError = null;
+  } catch (e) {
     _rustCoreReady = false;
     _rustCoreVersion = null;
     _rustCatalog = null;
+    _rustCoreError = '$e';
   }
   return _rustCoreReady;
 }

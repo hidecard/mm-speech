@@ -148,7 +148,8 @@ class TtsService {
   }) async {
     if (!rustCoreReady) {
       throw StateError(
-        'Rust core is not loaded, so the TTS engine cannot run.',
+        'Rust core is not loaded, so the TTS engine cannot run. '
+        'Init error: ${rustCoreError ?? 'unknown'}',
       );
     }
     if (!voiceInstalled(voice)) {

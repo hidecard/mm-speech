@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.1 (test build, Models-screen crash fix)
+## 0.3.1 (test build, phone fixes)
 
 - **Fix (found on a real phone, v0.3.0)**: Models screen died with
   `PathNotFoundException` on `freecoco-asr-fp16.pack.part` — storage
@@ -13,6 +13,15 @@
   `_exportWav` errors now show in-app instead of crashing.
 - Regression tests: fresh/nonexistent models dir, `.part`-only,
   final-only, vanished-file length, scan-vs-rename race.
+- **Fix (same phone test)**: both engines dead — "Rust core is not
+  loaded". Root cause proven from the shipped APK:
+  `libmm_speech_core.so` had `NEEDED libc++_shared.so` (ort-sys
+  Android default) but no such file was packaged, so dlopen failed.
+  Android CI now static-links libc++ (`ORT_CXX_STDLIB=""` +
+  whole-archive `libc++_static.a`, Mm Cut v0.1.34 route) and fails
+  if the core's NEEDED libs are not system-only or undefined
+  `__ndk1` symbols remain. Init errors are no longer swallowed:
+  Home/Models show the exact core status/error.
 
 ## 0.3.0 (test build, M3 Speak)
 

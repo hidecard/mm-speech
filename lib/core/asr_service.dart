@@ -53,7 +53,8 @@ class AsrService {
   void _requireReady() {
     if (!rustCoreReady) {
       throw StateError(
-        'Rust core is not loaded, so the ASR engine cannot run.',
+        'Rust core is not loaded, so the ASR engine cannot run. '
+        'Init error: ${rustCoreError ?? 'unknown'}',
       );
     }
     if (!modelInstalled) {

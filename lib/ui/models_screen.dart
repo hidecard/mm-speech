@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/model_catalog.dart';
 import '../core/model_manager.dart';
+import '../core/rust_bridge.dart';
 
 class ModelsScreen extends StatefulWidget {
   const ModelsScreen({super.key, required this.modelManager});
@@ -95,6 +96,11 @@ class _ModelsScreenState extends State<ModelsScreen> {
               'Model packs download once, verify by SHA-256, then work '
               'fully offline. Storage used: '
               '${(_storageBytes / (1024 * 1024)).toStringAsFixed(1)} MB',
+            ),
+            const SizedBox(height: 4),
+            Text(
+              rustCoreStatusLabel,
+              style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
             for (final pack in manager.catalog)

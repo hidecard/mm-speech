@@ -155,11 +155,7 @@ class HomeScreen extends StatelessWidget {
                       rustCoreReady ? Icons.check_circle : Icons.info_outline,
                       size: 18,
                     ),
-                    label: Text(
-                      rustCoreReady
-                          ? 'Rust core $rustCoreVersion'
-                          : 'Rust core not loaded (Dart fallback)',
-                    ),
+                    label: Text(rustCoreStatusLabel),
                   ),
                 ),
                 const SizedBox(height: 16),
