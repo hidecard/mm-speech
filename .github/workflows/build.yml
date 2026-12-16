@@ -167,7 +167,8 @@ jobs:
       - name: Install Linux desktop build deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+          # libgstreamer*-dev: audioplayers_linux (Speak playback) build deps
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -186,7 +187,7 @@ jobs:
           cp -r "$BUNDLE"/. pkg/opt/mm-speech/
           cat > pkg/DEBIAN/control <<'EOF'
           Package: mm-speech
-          Version: 0.2.0
+          Version: 0.3.0
           Section: utils
           Priority: optional
           Architecture: amd64
