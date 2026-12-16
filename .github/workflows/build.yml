@@ -1,6 +1,6 @@
 name: Build
 
-# M1 gate: analyze + test, then build all four platforms on every push
+# Gate: analyze + test, then build all four platforms on every push
 # to main (Android APK, Windows, macOS, Linux) and verify the Rust
 # native library is inside the APK. Linux is pinned to ubuntu-24.04
 # (glibc) and Windows to windows-2022 — Mm Cut lessons.
@@ -49,6 +49,9 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
+          # ASR engine compile-check (downloads the ORT dist; the
+          # platform jobs link it into the app via cargokit.yaml).
+          cargo check --features asr-ort --all-targets
 
   build-android:
     name: Build Android APK
@@ -81,6 +84,11 @@ jobs:
           "$AAPT" dump permissions "$APK" | tee /tmp/apk-permissions.txt
           grep -q 'android.permission.INTERNET' /tmp/apk-permissions.txt
           grep -q 'android.permission.RECORD_AUDIO' /tmp/apk-permissions.txt
+          # ORT is statically linked into libmm_speech_core.so; an APK
+          # near the M1 size (7.6 MB) means the engine fell out.
+          APK_BYTES=$(stat -c%s "$APK")
+          echo "APK bytes: $APK_BYTES"
+          test "$APK_BYTES" -gt 12000000
       - uses: actions/upload-artifact@v4
         with:
           name: mm-speech-android-apk
@@ -178,7 +186,7 @@ jobs:
           cp -r "$BUNDLE"/. pkg/opt/mm-speech/
           cat > pkg/DEBIAN/control <<'EOF'
           Package: mm-speech
-          Version: 0.1.0
+          Version: 0.2.0
           Section: utils
           Priority: optional
           Architecture: amd64
