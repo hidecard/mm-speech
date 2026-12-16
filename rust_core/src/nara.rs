@@ -351,7 +351,7 @@ pub fn expand_frames(
     channels: usize,
     durations: &[f32],
 ) -> Result<Vec<f32>, String> {
-    if channels == 0 || frames.len() % channels != 0 {
+    if channels == 0 || !frames.len().is_multiple_of(channels) {
         return Err("frame tensor size does not match channels".into());
     }
     let t = frames.len() / channels;
