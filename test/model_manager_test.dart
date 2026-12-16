@@ -95,11 +95,24 @@ void main() {
     });
 
     test('not-hosted pack cannot install and says why', () async {
-      final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
-      final asr = fallbackCatalog.first;
-      expect(await manager.install(asr), isFalse);
-      expect(manager.stateOf(asr), ModelState.failed);
-      expect(manager.errorOf(asr), contains('not hosted yet'));
+      // models-v1 is live now, so build an explicitly not-hosted pack
+      // to keep covering the refusal path.
+      const notHosted = ModelPack(
+        id: 'not-hosted',
+        name: 'Not hosted',
+        purpose: 'test',
+        sizeBytes: 1,
+        sha256:
+            'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        license: 'MIT',
+        attribution: 'test',
+        downloadUrl: '',
+        installableOverride: false,
+      );
+      final manager = ModelManager(rootDir: tmp, catalog: [notHosted]);
+      expect(await manager.install(notHosted), isFalse);
+      expect(manager.stateOf(notHosted), ModelState.failed);
+      expect(manager.errorOf(notHosted), contains('not hosted yet'));
     });
   });
 }

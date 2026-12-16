@@ -24,7 +24,8 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 - 📱 Android (APK)
 - 🪟 Windows (setup.exe)
-- 🍎 macOS (DMG)
+- 🍎 macOS (DMG, Apple Silicon / arm64 only — ONNX Runtime ships no
+  Intel mac prebuilt, so Intel Macs are unsupported in v1)
 - 🐧 Linux (DEB)
 
 ## Status

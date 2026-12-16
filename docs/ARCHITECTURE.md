@@ -103,6 +103,16 @@ shipped APK; desktop jobs verify the Rust library is in each bundle.
 Artifacts upload per platform; releases/tags are Smith's decision
 after CI is green.
 
+**macOS is Apple Silicon (arm64) only.** ONNX Runtime via
+`ort-sys` 2.0.0-rc.15 ships no x86_64-apple-darwin prebuilt, so a
+universal (arm64 + x86_64) Flutter build fails in the ort-sys build
+script. `EXCLUDED_ARCHS[sdk=macosx*] = x86_64` is set for every pod
+target (`macos/Podfile` post_install), the rust_builder pod
+(`rust_builder/macos/mm_speech_core.podspec`), and every Runner
+build configuration, so cargokit only builds `aarch64-apple-darwin`.
+Intel Macs are unsupported in v1; revisit only if ORT restores
+Intel prebuilts or a load-dynamic route is adopted.
+
 ## Milestones
 
 M0 model spike ✅ → M1 skeleton ✅ (CI 5/5) → **M2 Dictate +

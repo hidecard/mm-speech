@@ -22,6 +22,11 @@
   flips on once the upload is verified live.
 - macOS mic/network/file entitlements; record + file_picker pinned
   for Flutter 3.35.
+- **macOS is Apple Silicon (arm64) only**: `ort-sys` has no
+  x86_64-apple-darwin prebuilt, so the universal build cannot link
+  the ASR engine. `EXCLUDED_ARCHS[sdk=macosx*] = x86_64` in the
+  Podfile, rust_builder podspec, and Runner project; Intel Macs
+  unsupported in v1.
 
 ## 0.1.0 (unreleased, M1 skeleton)
 
