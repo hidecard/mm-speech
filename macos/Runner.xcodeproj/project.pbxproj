@@ -382,6 +382,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;
+				"ARCHS[sdk=macosx*]" = arm64;
+				"VALID_ARCHS[sdk=macosx*]" = arm64;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -397,6 +399,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;
+				"ARCHS[sdk=macosx*]" = arm64;
+				"VALID_ARCHS[sdk=macosx*]" = arm64;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -412,6 +416,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;
+				"ARCHS[sdk=macosx*]" = arm64;
+				"VALID_ARCHS[sdk=macosx*]" = arm64;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -428,6 +434,8 @@
 			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;
+				"ARCHS[sdk=macosx*]" = arm64;
+				"VALID_ARCHS[sdk=macosx*]" = arm64;
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -465,7 +473,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 10.15;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -478,6 +486,8 @@
 			baseConfigurationReference = 33E5194F232828860026EE4D /* AppInfo.xcconfig */;
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;
+				"ARCHS[sdk=macosx*]" = arm64;
+				"VALID_ARCHS[sdk=macosx*]" = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/DebugProfile.entitlements;
@@ -497,6 +507,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;
+				"ARCHS[sdk=macosx*]" = arm64;
+				"VALID_ARCHS[sdk=macosx*]" = arm64;
 				CODE_SIGN_STYLE = Manual;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -507,6 +519,8 @@
 			baseConfigurationReference = 9740EEB21CF90195004384FC /* Debug.xcconfig */;
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;
+				"ARCHS[sdk=macosx*]" = arm64;
+				"VALID_ARCHS[sdk=macosx*]" = arm64;
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -550,7 +564,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 10.15;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
@@ -564,6 +578,8 @@
 			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;
+				"ARCHS[sdk=macosx*]" = arm64;
+				"VALID_ARCHS[sdk=macosx*]" = arm64;
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -601,7 +617,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 10.15;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -614,6 +630,8 @@
 			baseConfigurationReference = 33E5194F232828860026EE4D /* AppInfo.xcconfig */;
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;
+				"ARCHS[sdk=macosx*]" = arm64;
+				"VALID_ARCHS[sdk=macosx*]" = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/DebugProfile.entitlements;
@@ -635,6 +653,8 @@
 			baseConfigurationReference = 33E5194F232828860026EE4D /* AppInfo.xcconfig */;
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;
+				"ARCHS[sdk=macosx*]" = arm64;
+				"VALID_ARCHS[sdk=macosx*]" = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Release.entitlements;
@@ -654,6 +674,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;
+				"ARCHS[sdk=macosx*]" = arm64;
+				"VALID_ARCHS[sdk=macosx*]" = arm64;
 				CODE_SIGN_STYLE = Manual;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -663,6 +685,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;
+				"ARCHS[sdk=macosx*]" = arm64;
+				"VALID_ARCHS[sdk=macosx*]" = arm64;
 				CODE_SIGN_STYLE = Automatic;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};

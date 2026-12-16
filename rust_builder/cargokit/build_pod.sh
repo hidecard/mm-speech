@@ -18,6 +18,12 @@ export CARGOKIT_DARWIN_PLATFORM_NAME=$PLATFORM_NAME
 
 # Arctive architectures (arm64, armv7, x86_64), space separated.
 export CARGOKIT_DARWIN_ARCHS=$ARCHS
+# Mm Speech: macOS is Apple Silicon only (ort-sys ships no
+# x86_64-apple-darwin prebuilt). Never let cargokit build that slice,
+# even if Xcode reports a universal ARCHS to the script phase.
+if [ "$PLATFORM_NAME" = "macosx" ]; then
+  export CARGOKIT_DARWIN_ARCHS=arm64
+fi
 
 # Current build configuration (Debug, Release)
 export CARGOKIT_CONFIGURATION=$CONFIGURATION

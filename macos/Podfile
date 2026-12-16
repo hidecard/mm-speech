@@ -1,4 +1,4 @@
-platform :osx, '10.15'
+platform :osx, '11.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -43,6 +43,8 @@ post_install do |installer|
       # macOS prebuilt, so a universal build cannot link the ASR
       # engine. Intel Macs are unsupported in v1.
       config.build_settings['EXCLUDED_ARCHS[sdk=macosx*]'] = 'x86_64'
+      config.build_settings['ARCHS[sdk=macosx*]'] = 'arm64'
+      config.build_settings['VALID_ARCHS[sdk=macosx*]'] = 'arm64'
     end
   end
 end
