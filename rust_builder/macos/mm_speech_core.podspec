@@ -21,6 +21,9 @@ A new Flutter FFI plugin project.
   s.source_files     = 'Classes/**/*'
   s.dependency 'FlutterMacOS'
 
+  # ORT (onnxruntime) static archive is C++; libc++ must be linked or the
+  # arm64 link fails with undefined std::/___cxa_throw symbols.
+  s.libraries = 'c++'
   s.platform = :osx, '11.0'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
   s.swift_version = '5.0'
@@ -44,6 +47,6 @@ A new Flutter FFI plugin project.
     'EXCLUDED_ARCHS[sdk=macosx*]' => 'x86_64',
     'ARCHS[sdk=macosx*]' => 'arm64',
     'VALID_ARCHS[sdk=macosx*]' => 'arm64',
-    'OTHER_LDFLAGS' => '-force_load ${BUILT_PRODUCTS_DIR}/libmm_speech_core.a',
+    'OTHER_LDFLAGS' => '-force_load ${BUILT_PRODUCTS_DIR}/libmm_speech_core.a -lc++',
   }
 end
