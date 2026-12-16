@@ -94,6 +94,66 @@ void main() {
       expect(await manager.storageUsageBytes(), 0);
     });
 
+    // Regression: Smith's phone, v0.3.0 — Models screen died with
+    // PathNotFoundException on 'freecoco-asr-fp16.pack.part' from
+    // storageUsageBytes. The .part file is renamed/deleted when a
+    // download finishes/cancels, racing the directory scan (which the
+    // screen re-runs on every progress notification). Missing files
+    // must count as 0, never throw.
+    test('storageUsageBytes on fresh empty dir returns 0', () async {
+      final manager = ModelManager(rootDir: tmp, catalog: [fixture]);
+      expect(await manager.storageUsageBytes(), 0);
+    });
+
+    test('storageUsageBytes with nonexistent root dir returns 0', () async {
+      final manager = ModelManager(
+        rootDir: Directory('${tmp.path}/models'),
+        catalog: [fixture],
+      );
+      expect(await manager.storageUsageBytes(), 0);
+    });
+
+    test('storageUsageBytes counts only .part file', () async {
+      await File('${tmp.path}/fixture.pack.part').writeAsBytes([1, 2, 3]);
+      final manager = ModelManager(rootDir: tmp, catalog: [fixture]);
+      expect(await manager.storageUsageBytes(), 3);
+    });
+
+    test('storageUsageBytes counts only final file', () async {
+      await File('${tmp.path}/fixture.pack').writeAsBytes([1, 2, 3, 4]);
+      final manager = ModelManager(rootDir: tmp, catalog: [fixture]);
+      expect(await manager.storageUsageBytes(), 4);
+    });
+
+    test('fileLengthOrZero on vanished file returns 0, never throws', () {
+      // The exact phone crash: length() on a .part file that was
+      // renamed away throws PathNotFoundException.
+      final gone = File('${tmp.path}/fixture.pack.part');
+      expect(fileLengthOrZero(gone), completion(0));
+    });
+
+    test('storageUsageBytes survives files vanishing during scan', () async {
+      // Race the scan against deletions/renames like a finishing
+      // download does; whatever the interleaving, no throw and the
+      // total never exceeds the bytes that existed.
+      final manager = ModelManager(rootDir: tmp, catalog: [fixture]);
+      for (var round = 0; round < 20; round++) {
+        final part = File('${tmp.path}/fixture.pack.part');
+        await part.writeAsBytes(List.filled(1024, 1));
+        final scan = manager.storageUsageBytes();
+        await part.rename('${tmp.path}/fixture.pack');
+        final total = await scan;
+        expect(total, anyOf(0, 1024));
+        await File('${tmp.path}/fixture.pack').delete();
+      }
+    });
+
+    test('refresh survives vanished pack file', () async {
+      final manager = ModelManager(rootDir: tmp, catalog: [fixture]);
+      await manager.refresh();
+      expect(manager.stateOf(fixture), ModelState.notInstalled);
+    });
+
     test('not-hosted pack cannot install and says why', () async {
       // models-v1 is live now, so build an explicitly not-hosted pack
       // to keep covering the refusal path.

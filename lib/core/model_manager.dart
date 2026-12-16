@@ -15,6 +15,27 @@ import 'sha256.dart';
 
 enum ModelState { notInstalled, downloading, verifying, installed, failed }
 
+/// Length of [file], or 0 when it does not exist (any more).
+///
+/// Model files appear and disappear under the manager: a `.part` file
+/// is renamed to its final name when a download verifies, and deleted
+/// on cancel/checksum failure — while the Models screen re-scans
+/// storage on every progress notification. A file seen by a directory
+/// listing can therefore be gone by the time its length is read.
+/// That race crashed v0.3.0 on a real phone
+/// (PathNotFoundException on `freecoco-asr-fp16.pack.part`), so every
+/// length read on a model path goes through here: missing counts 0,
+/// never throws.
+Future<int> fileLengthOrZero(File file) async {
+  try {
+    return await file.length();
+  } on PathNotFoundException {
+    return 0;
+  } on FileSystemException {
+    return 0;
+  }
+}
+
 class ModelManager extends ChangeNotifier {
   ModelManager({required this.rootDir, required this.catalog});
 
@@ -46,7 +67,8 @@ class ModelManager extends ChangeNotifier {
         continue;
       }
       final file = fileFor(pack);
-      if (await file.exists() && await file.length() == pack.sizeBytes) {
+      if (await fileLengthOrZero(file) == pack.sizeBytes &&
+          pack.sizeBytes > 0) {
         _states[pack.id] = ModelState.installed;
       } else if (stateOf(pack) != ModelState.failed) {
         _states[pack.id] = ModelState.notInstalled;
@@ -55,12 +77,20 @@ class ModelManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Total bytes of model files on disk. Total/defensive: a missing
+  /// directory counts 0, and a file that vanishes mid-scan (download
+  /// finishing/cancelling renames or deletes its `.part`) counts 0 —
+  /// this must never throw, the Models screen calls it on every
+  /// progress notification.
   Future<int> storageUsageBytes() async {
     var total = 0;
-    if (await rootDir.exists()) {
+    try {
       await for (final entity in rootDir.list()) {
-        if (entity is File) total += await entity.length();
+        if (entity is File) total += await fileLengthOrZero(entity);
       }
+    } on FileSystemException {
+      // Directory does not exist yet (fresh install) or was removed
+      // mid-scan: whatever was counted so far stands.
     }
     return total;
   }

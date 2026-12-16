@@ -30,7 +30,7 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **M3 Speak (v0.3.0, unreleased).** Dictate (mic, chunked
+🚧 **M3 Speak (v0.3.1 test build).** Dictate (mic, chunked
 pseudo-live), Transcribe (audio/video file → text + SRT/VTT,
 subtitle burn-in where FFmpeg is available) and Speak (Burmese text
 → Nara Mini v1 AI voice, 4 voices, speed control, WAV export) run

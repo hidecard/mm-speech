@@ -126,26 +126,30 @@ class _SpeakScreenState extends State<SpeakScreen> {
   Future<void> _exportWav() async {
     final result = _result;
     if (result == null) return;
-    final bytes = await result.wavFile.readAsBytes();
-    final path = await FilePicker.saveFile(
-      dialogTitle: 'Export WAV',
-      fileName: 'mm-speech-speak.wav',
-      type: FileType.custom,
-      allowedExtensions: const ['wav'],
-      bytes: bytes,
-    );
-    if (!mounted) return;
-    if (path != null && !Platform.isAndroid && !Platform.isIOS) {
-      // Desktop save dialogs return a path without writing bytes.
-      final file = File(path);
-      if (!await file.exists() || await file.length() != bytes.length) {
-        await file.writeAsBytes(bytes, flush: true);
-      }
-    }
-    if (mounted && path != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('WAV exported · သိမ်းပြီးပြီ')),
+    try {
+      final bytes = await result.wavFile.readAsBytes();
+      final path = await FilePicker.saveFile(
+        dialogTitle: 'Export WAV',
+        fileName: 'mm-speech-speak.wav',
+        type: FileType.custom,
+        allowedExtensions: const ['wav'],
+        bytes: bytes,
       );
+      if (!mounted) return;
+      if (path != null && !Platform.isAndroid && !Platform.isIOS) {
+        // Desktop save dialogs return a path without writing bytes.
+        final file = File(path);
+        if (await fileLengthOrZero(file) != bytes.length) {
+          await file.writeAsBytes(bytes, flush: true);
+        }
+      }
+      if (mounted && path != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('WAV exported · သိမ်းပြီးပြီ')),
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Export failed: $e');
     }
   }
 

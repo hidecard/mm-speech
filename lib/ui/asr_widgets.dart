@@ -146,7 +146,7 @@ Future<String?> exportTextFile({
   // On desktop saveFile only picks the path; write the bytes ourselves
   // when the platform did not.
   final file = File(path);
-  if (!await file.exists() || await file.length() == 0) {
+  if (await fileLengthOrZero(file) == 0) {
     await file.writeAsString(content, flush: true);
   }
   return path;

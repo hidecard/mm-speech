@@ -14,12 +14,17 @@ class ModelsScreen extends StatefulWidget {
 
 class _ModelsScreenState extends State<ModelsScreen> {
   int _storageBytes = 0;
+  bool _storageScanRunning = false;
+  bool _storageScanQueued = false;
 
   @override
   void initState() {
     super.initState();
     widget.modelManager.addListener(_onChanged);
-    widget.modelManager.refresh().then((_) => _refreshStorage());
+    widget.modelManager
+        .refresh()
+        .catchError((_) {})
+        .then((_) => _refreshStorage());
   }
 
   @override
@@ -33,9 +38,30 @@ class _ModelsScreenState extends State<ModelsScreen> {
     _refreshStorage();
   }
 
+  /// Storage accounting must never take the screen down (v0.3.0 phone
+  /// crash: a vanishing `.part` file threw out of here into the error
+  /// boundary). Coalesce the per-progress-chunk notifications into at
+  /// most one running scan + one queued re-scan, and swallow scan
+  /// errors keeping the last known total.
   Future<void> _refreshStorage() async {
-    final bytes = await widget.modelManager.storageUsageBytes();
-    if (mounted) setState(() => _storageBytes = bytes);
+    if (_storageScanRunning) {
+      _storageScanQueued = true;
+      return;
+    }
+    _storageScanRunning = true;
+    try {
+      do {
+        _storageScanQueued = false;
+        try {
+          final bytes = await widget.modelManager.storageUsageBytes();
+          if (mounted) setState(() => _storageBytes = bytes);
+        } catch (_) {
+          // Keep last known total; next change re-scans.
+        }
+      } while (_storageScanQueued && mounted);
+    } finally {
+      _storageScanRunning = false;
+    }
   }
 
   String _stateLabel(ModelPack pack) {

@@ -1,6 +1,20 @@
 # Changelog
 
-## 0.3.0 (unreleased, M3 Speak)
+## 0.3.1 (test build, Models-screen crash fix)
+
+- **Fix (found on a real phone, v0.3.0)**: Models screen died with
+  `PathNotFoundException` on `freecoco-asr-fp16.pack.part` — storage
+  accounting read the length of a `.part` file that a finishing or
+  cancelled download had just renamed/deleted, and the screen
+  re-scanned on every progress notification. Missing files now
+  count as 0 (`fileLengthOrZero`), the scan never throws, scans are
+  coalesced, and the screen keeps its last known total on error.
+  Same-pattern audit: WAV/text export length checks guarded,
+  `_exportWav` errors now show in-app instead of crashing.
+- Regression tests: fresh/nonexistent models dir, `.part`-only,
+  final-only, vanished-file length, scan-vs-rename race.
+
+## 0.3.0 (test build, M3 Speak)
 
 - **Speak**: Burmese text → Nara Mini v1 AI voice in-process (Rust +
   ONNX Runtime, ported from Mm Cut's proven TTS: G2P frontend,
