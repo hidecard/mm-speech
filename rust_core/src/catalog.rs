@@ -33,11 +33,11 @@ impl ModelPack {
     }
 }
 
-/// Whether the `models-v1` release assets are actually live. Staged
-/// 2026-12-16 (files + SHA256SUMS + release notes prepared); flip to
-/// true only after the upload is verified to resolve. The Dart mirror
-/// is `modelsHosted` in lib/core/model_catalog.dart.
-pub const MODELS_HOSTED: bool = false;
+/// Whether the `models-v1` release assets are actually live. Uploaded
+/// and verified 2026-12-16 (release page shows both assets with
+/// matching SHA-256 digests). The Dart mirror is `modelsHosted` in
+/// lib/core/model_catalog.dart.
+pub const MODELS_HOSTED: bool = true;
 
 /// Base URL of the model-pack release (deterministic asset URLs).
 pub const MODELS_RELEASE_BASE: &str =

@@ -68,7 +68,7 @@ List<ModelPack> parseCatalogJson(String json) {
 /// Whether the models-v1 release assets are actually live. Mirror of
 /// `MODELS_HOSTED` in rust_core/src/catalog.rs — flip both only after
 /// the upload is verified to resolve.
-const bool modelsHosted = false;
+const bool modelsHosted = true;
 
 /// Mirror of rust_core/src/catalog.rs. Keep in sync; the catalog test
 /// pins the freecoco fp16 checksum/size/URL so drift fails loudly.
