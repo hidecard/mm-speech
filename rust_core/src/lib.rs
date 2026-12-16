@@ -12,8 +12,12 @@ pub mod asr;
 pub mod catalog;
 pub mod engine;
 pub mod ffmpeg;
+pub mod g2p;
+mod g2p_data;
+pub mod nara;
 pub mod sha256;
 pub mod srt;
+pub mod tts;
 pub mod wav;
 
 mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */

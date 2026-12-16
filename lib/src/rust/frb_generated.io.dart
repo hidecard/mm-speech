@@ -31,6 +31,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSrtCue dco_decode_bridge_srt_cue(dynamic raw);
 
   @protected
+  BridgeSynth dco_decode_bridge_synth(dynamic raw);
+
+  @protected
   BridgeTranscript dco_decode_bridge_transcript(dynamic raw);
 
   @protected
@@ -77,6 +80,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSrtCue sse_decode_bridge_srt_cue(SseDeserializer deserializer);
+
+  @protected
+  BridgeSynth sse_decode_bridge_synth(SseDeserializer deserializer);
 
   @protected
   BridgeTranscript sse_decode_bridge_transcript(SseDeserializer deserializer);
@@ -132,6 +138,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_srt_cue(BridgeSrtCue self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_synth(BridgeSynth self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_transcript(

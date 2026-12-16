@@ -1,6 +1,6 @@
 [package]
 name = "mm_speech_core"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Mm Speech core: freecoco Burmese ASR (ONNX, in-process), VAD chunking, model catalog, SHA-256 verification, subtitle writing, FFmpeg bridge. On-device, no API."
 license = "MIT"
@@ -16,13 +16,17 @@ license = "MIT"
 # macOS coreml, Linux none) — same ort version Mm Cut ships.
 [features]
 default = []
-asr-ort = ["dep:ort"]
+asr-ort = ["dep:ort", "dep:zip"]
 
 [dependencies]
 flutter_rust_bridge = "=2.11.1"
 ort = { version = "=2.0.0-rc.15", optional = true, default-features = false, features = ["std", "ndarray", "download-binaries", "tls-rustls", "lax-feature-matching"] }
 
+# .nara voice-package (zip) reading for Speak (MIT). Same pin as Mm Cut.
+zip = { version = "2", optional = true, default-features = false, features = ["deflate"] }
+
 [lib]
 name = "mm_speech_core"
 path = "src/lib.rs"
 crate-type = ["lib", "cdylib", "staticlib"]
+

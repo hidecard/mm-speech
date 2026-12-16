@@ -90,6 +90,24 @@ Future<String> makeSrt({required List<BridgeSrtCue> cues}) =>
 Future<String> makeVtt({required List<BridgeSrtCue> cues}) =>
     RustLib.instance.api.crateApiMakeVtt(cues: cues);
 
+/// True when this build contains the in-process Nara TTS engine.
+Future<bool> ttsAvailable() => RustLib.instance.api.crateApiTtsAvailable();
+
+/// Synthesize Burmese `text` with the Nara voice package at
+/// `package_path` (absolute, app files dir), writing 24 kHz PCM16 WAV
+/// to `output_wav_path`. `speed` 0.5–2.0 scales encoder durations.
+Future<BridgeSynth> synthesizeToWav({
+  required String packagePath,
+  required String text,
+  required double speed,
+  required String outputWavPath,
+}) => RustLib.instance.api.crateApiSynthesizeToWav(
+  packagePath: packagePath,
+  text: text,
+  speed: speed,
+  outputWavPath: outputWavPath,
+);
+
 /// One transcribed segment crossing the bridge.
 class BridgeSegment {
   final PlatformInt64 startMs;
@@ -138,6 +156,32 @@ class BridgeSrtCue {
           startMs == other.startMs &&
           endMs == other.endMs &&
           text == other.text;
+}
+
+/// A finished synthesis crossing the bridge.
+class BridgeSynth {
+  final PlatformInt64 durationMs;
+  final int sampleRate;
+  final int pieces;
+
+  const BridgeSynth({
+    required this.durationMs,
+    required this.sampleRate,
+    required this.pieces,
+  });
+
+  @override
+  int get hashCode =>
+      durationMs.hashCode ^ sampleRate.hashCode ^ pieces.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSynth &&
+          runtimeType == other.runtimeType &&
+          durationMs == other.durationMs &&
+          sampleRate == other.sampleRate &&
+          pieces == other.pieces;
 }
 
 /// A finished transcription crossing the bridge.

@@ -1,16 +1,19 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mm_speech/core/asr_service.dart';
 import 'package:mm_speech/core/history_store.dart';
 import 'package:mm_speech/core/model_catalog.dart';
 import 'package:mm_speech/core/model_manager.dart';
+import 'package:mm_speech/core/tts_service.dart';
 import 'package:mm_speech/main.dart';
 
 MmSpeechApp testApp(ModelManager manager, Directory tmp) {
   return MmSpeechApp(
     modelManager: manager,
     asrService: AsrService(modelManager: manager, appDir: tmp),
+    ttsService: TtsService(modelManager: manager, workDir: tmp),
     historyStore: HistoryStore(file: File('${tmp.path}/history.json')),
   );
 }
@@ -35,8 +38,7 @@ void main() {
     for (final title in ['Dictate', 'Transcribe', 'Speak', 'Convert']) {
       expect(find.text(title), findsOneWidget);
     }
-    expect(find.text('Ready · အသင့်ဖြစ်'), findsNWidgets(2));
-    expect(find.text('Coming in M3'), findsOneWidget);
+    expect(find.text('Ready · အသင့်ဖြစ်'), findsNWidgets(3));
     expect(find.text('Coming in M4'), findsOneWidget);
     expect(find.text('Models'), findsWidgets);
 
@@ -46,5 +48,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('model not installed'), findsOneWidget);
     expect(find.textContaining('never shows fake transcripts'), findsOneWidget);
+  });
+
+  testWidgets('speak shows voice picker and honest not-installed gate', (
+    tester,
+  ) async {
+    final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
+    await tester.pumpWidget(testApp(manager, tmp));
+    await tester.pump();
+    await tester.tap(find.text('Speak'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Voice not installed'), findsOneWidget);
+    expect(find.textContaining('Shoon'), findsWidgets);
+    expect(find.textContaining('Thazin'), findsWidgets);
+    // Speak button disabled until a voice is installed.
+    await tester.scrollUntilVisible(
+      find.text('Speak · အသံထုတ်'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    final button = tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text('Speak · အသံထုတ်'),
+        matching: find.byWidgetPredicate((w) => w is FilledButton),
+      ),
+    );
+    expect(button.onPressed, isNull);
   });
 }

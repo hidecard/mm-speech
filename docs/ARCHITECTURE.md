@@ -1,4 +1,4 @@
-# Architecture (M2)
+# Architecture (M3)
 
 One Flutter codebase + one Rust core for Android, Windows, macOS, Linux.
 No iOS/web in v1, no second UI, no local HTTP server, no sidecar
@@ -7,10 +7,11 @@ executables for inference — native code links in-process.
 ```
 Flutter UI (lib/)
   ├── ui/            Home, Dictate, Transcribe, Models, History,
-  │                  Speak/Convert placeholders (M3/M4)
+  │                  Speak, Convert placeholder (M4)
   ├── core/
   │   ├── rust_bridge.dart    FRB init + honest Dart fallback
   │   ├── asr_service.dart    model paths, transcribe/FFmpeg/SRT calls
+  │   ├── tts_service.dart    voice packs, chunked synthesis, WAV join
   │   ├── model_catalog.dart  pack types + fallback catalog mirror
   │   ├── model_manager.dart  download → SHA-256 verify → install
   │   ├── history_store.dart  local JSON transcript history
@@ -21,6 +22,9 @@ Flutter UI (lib/)
 Rust core (rust_core/, crate mm_speech_core)
   ├── api.rs       bridge surface (transcribe, FFmpeg, SRT/VTT, catalog)
   ├── engine.rs    freecoco ONNX inference, in-process `ort`
+  ├── tts.rs       Nara TTS inference, in-process `ort` (same feature)
+  ├── g2p.rs       Nara Burmese frontend (G2P, ported via Mm Cut)
+  ├── nara.rs      voice.json parse, phoneme tokenize, frame expand
   │                (feature `asr-ort`; honest error without it)
   ├── asr.rs       vocab parse, CTC collapse, detokenize, VAD chunking, CER
   ├── wav.rs       WAV decode (PCM/float, downmix) + resample to 16 kHz
@@ -53,6 +57,21 @@ beyond what the model emits (`၊`/`။`); results are editable drafts.
 Dictate streams PCM16 16 kHz from the mic (`record` package), cuts
 ~8 s chunks at the quietest recent point, and transcribes each chunk
 in order — pseudo-live, honestly labelled.
+
+## TTS engine
+
+Nara Mini v1 voices (Apache-2.0), ported from Mm Cut's proven
+sidecar runner to in-process Rust behind the same `asr-ort` feature:
+`.nara` zip package (encoder/decoder ONNX + voice.json) extracted
+next to the pack once, sessions cached per package, Burmese G2P
+frontend, encoder durations are **int64** (extracting as f32 was
+Mm Cut's v0.1.26 bug), 24 kHz PCM16 WAV out. Speed 0.5–2.0× scales
+encoder durations (no native speed input in the model). The UI
+splits long text into ≤200-char sentence chunks for progress +
+cancel and joins chunk WAVs with 0.2 s gaps. Playback is
+audioplayers 6.7.1; WAV export via save dialog. Local smoke
+2026-12-16: Shoon "မင်္ဂလာပါ။ ဒီနေ့ နေကောင်းလား။" → 2.15 s,
+peak 0.504; freecoco round-trip CER 0%.
 
 ## Audio/video formats — honest status
 
@@ -115,6 +134,7 @@ Intel prebuilts or a load-dynamic route is adopted.
 
 ## Milestones
 
-M0 model spike ✅ → M1 skeleton ✅ (CI 5/5) → **M2 Dictate +
-Transcribe (this)** → M3 Speak → M4 Convert + polish → M5 release.
+M0 model spike ✅ → M1 skeleton ✅ (CI 5/5) → M2 Dictate +
+Transcribe ✅ (CI 5/5) → **M3 Speak (this)** → M4 Convert + polish →
+M5 release.
 See [PLAN.md](PLAN.md) and [M0-SPIKE.md](M0-SPIKE.md).

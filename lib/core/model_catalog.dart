@@ -97,4 +97,56 @@ const List<ModelPack> fallbackCatalog = [
     downloadUrl:
         'https://github.com/hidecard/mm-speech/releases/download/models-v1/freecoco-vocab.json',
   ),
+  ModelPack(
+    id: 'nara-mini-shoon',
+    name: 'Burmese AI voice — Shoon (Nara Mini v1)',
+    purpose: 'Speak text-to-speech voice',
+    sizeBytes: 173121142,
+    sha256: 'e31d74e809b4129d976c261105a8f9faa7c4cf772738c66f34d0e9cd0e978ce4',
+    license: 'Apache-2.0',
+    attribution:
+        'Nara Mini v1 by Nara contributors (YeeNyunn/nara-mini-v1), '
+        'Apache-2.0; adapted from Kokoro, voices developed using VoxCPM2',
+    downloadUrl:
+        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-shoon.nara',
+  ),
+  ModelPack(
+    id: 'nara-mini-thazin',
+    name: 'Burmese AI voice — Thazin (Nara Mini v1)',
+    purpose: 'Speak text-to-speech voice',
+    sizeBytes: 173128771,
+    sha256: '7a5ebd0fada86a1c603d644a1964b41602593a59d337ab2b5380fc26225854ea',
+    license: 'Apache-2.0',
+    attribution:
+        'Nara Mini v1 by Nara contributors (YeeNyunn/nara-mini-v1), '
+        'Apache-2.0; adapted from Kokoro, voices developed using VoxCPM2',
+    downloadUrl:
+        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-thazin.nara',
+  ),
+  ModelPack(
+    id: 'nara-mini-ko-banyar',
+    name: 'Burmese AI voice — Ko Banyar (Nara Mini v1)',
+    purpose: 'Speak text-to-speech voice',
+    sizeBytes: 173125747,
+    sha256: 'dbddc4d0f17787ac4f29806d0c0a05317bc1560acaaf23f5fd56a25e65b31f73',
+    license: 'Apache-2.0',
+    attribution:
+        'Nara Mini v1 by Nara contributors (YeeNyunn/nara-mini-v1), '
+        'Apache-2.0; adapted from Kokoro, voices developed using VoxCPM2',
+    downloadUrl:
+        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-ko-banyar.nara',
+  ),
+  ModelPack(
+    id: 'nara-mini-htet-myat',
+    name: 'Burmese AI voice — Htet Myat (Nara Mini v1)',
+    purpose: 'Speak text-to-speech voice',
+    sizeBytes: 173127303,
+    sha256: 'e8eb76f4f08e5f5863ecb0153e7bde346e54b3eb5478c37c08ce4eb0a773a919',
+    license: 'Apache-2.0',
+    attribution:
+        'Nara Mini v1 by Nara contributors (YeeNyunn/nara-mini-v1), '
+        'Apache-2.0; adapted from Kokoro, voices developed using VoxCPM2',
+    downloadUrl:
+        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-htet-myat.nara',
+  ),
 ];

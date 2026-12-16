@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0 (unreleased, M3 Speak)
+
+- **Speak**: Burmese text → Nara Mini v1 AI voice in-process (Rust +
+  ONNX Runtime, ported from Mm Cut's proven TTS: G2P frontend,
+  encoder/decoder, 24 kHz WAV). Four voices (Shoon default, Thazin,
+  Ko Banyar, Htet Myat) as 173 MB downloadable packs from upstream
+  Hugging Face, SHA-256 pinned; only the chosen voice downloads.
+- Speed control 0.5–2.0× via encoder-duration scaling; long text
+  synthesizes in sentence chunks with progress + cancel; playback
+  (audioplayers 6.7.1), WAV export, save to history.
+- Verified locally: Shoon smoke "မင်္ဂလာပါ။ ဒီနေ့ နေကောင်းလား။" →
+  2.15 s non-silent audio; round-trip through freecoco ASR reads it
+  back at CER 0%.
+
 ## 0.2.0 (unreleased, M2 Dictate + Transcribe)
 
 - **ASR engine in-process**: freecoco fp16 ONNX via `ort` 2.0.0-rc.15

@@ -64,7 +64,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => 1094847004;
+  int get rustContentHash => -1515260675;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -102,6 +102,13 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> crateApiSha256Hex({required List<int> data});
 
+  Future<BridgeSynth> crateApiSynthesizeToWav({
+    required String packagePath,
+    required String text,
+    required double speed,
+    required String outputWavPath,
+  });
+
   Future<BridgeTranscript> crateApiTranscribeSamples({
     required String modelPath,
     required String vocabPath,
@@ -114,6 +121,8 @@ abstract class RustLibApi extends BaseApi {
     required String vocabPath,
     required String wavPath,
   });
+
+  Future<bool> crateApiTtsAvailable();
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -392,6 +401,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "sha256_hex", argNames: ["data"]);
 
   @override
+  Future<BridgeSynth> crateApiSynthesizeToWav({
+    required String packagePath,
+    required String text,
+    required double speed,
+    required String outputWavPath,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(packagePath, serializer);
+          sse_encode_String(text, serializer);
+          sse_encode_f_32(speed, serializer);
+          sse_encode_String(outputWavPath, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bridge_synth,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSynthesizeToWavConstMeta,
+        argValues: [packagePath, text, speed, outputWavPath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSynthesizeToWavConstMeta => const TaskConstMeta(
+    debugName: "synthesize_to_wav",
+    argNames: ["packagePath", "text", "speed", "outputWavPath"],
+  );
+
+  @override
   Future<BridgeTranscript> crateApiTranscribeSamples({
     required String modelPath,
     required String vocabPath,
@@ -409,7 +456,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 11,
             port: port_,
           );
         },
@@ -445,7 +492,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 12,
             port: port_,
           );
         },
@@ -464,6 +511,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     debugName: "transcribe_wav_file",
     argNames: ["modelPath", "vocabPath", "wavPath"],
   );
+
+  @override
+  Future<bool> crateApiTtsAvailable() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTtsAvailableConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTtsAvailableConstMeta =>
+      const TaskConstMeta(debugName: "tts_available", argNames: []);
 
   @protected
   String dco_decode_String(dynamic raw) {
@@ -500,6 +574,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       startMs: dco_decode_i_64(arr[0]),
       endMs: dco_decode_i_64(arr[1]),
       text: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  BridgeSynth dco_decode_bridge_synth(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BridgeSynth(
+      durationMs: dco_decode_i_64(arr[0]),
+      sampleRate: dco_decode_u_32(arr[1]),
+      pieces: dco_decode_u_32(arr[2]),
     );
   }
 
@@ -615,6 +702,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_endMs = sse_decode_i_64(deserializer);
     var var_text = sse_decode_String(deserializer);
     return BridgeSrtCue(startMs: var_startMs, endMs: var_endMs, text: var_text);
+  }
+
+  @protected
+  BridgeSynth sse_decode_bridge_synth(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_durationMs = sse_decode_i_64(deserializer);
+    var var_sampleRate = sse_decode_u_32(deserializer);
+    var var_pieces = sse_decode_u_32(deserializer);
+    return BridgeSynth(
+      durationMs: var_durationMs,
+      sampleRate: var_sampleRate,
+      pieces: var_pieces,
+    );
   }
 
   @protected
@@ -747,6 +847,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.startMs, serializer);
     sse_encode_i_64(self.endMs, serializer);
     sse_encode_String(self.text, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_synth(BridgeSynth self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.durationMs, serializer);
+    sse_encode_u_32(self.sampleRate, serializer);
+    sse_encode_u_32(self.pieces, serializer);
   }
 
   @protected

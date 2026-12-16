@@ -59,7 +59,11 @@ class HistoryScreen extends StatelessWidget {
                 return Card(
                   child: ListTile(
                     leading: Icon(
-                      entry.kind == 'dictate' ? Icons.mic : Icons.subtitles,
+                      entry.kind == 'dictate'
+                          ? Icons.mic
+                          : entry.kind == 'speak'
+                          ? Icons.record_voice_over
+                          : Icons.subtitles,
                     ),
                     title: Text(
                       entry.title,
@@ -144,7 +148,11 @@ class _HistoryDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(entry.kind == 'dictate' ? 'Dictation' : 'Transcription'),
+        title: Text(switch (entry.kind) {
+          'dictate' => 'Dictation',
+          'speak' => 'Speak',
+          _ => 'Transcription',
+        }),
         actions: [
           IconButton(
             icon: const Icon(Icons.delete_outline),

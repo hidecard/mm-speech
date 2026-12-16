@@ -73,7 +73,78 @@ pub const FREECOCO_VOCAB: ModelPack = ModelPack {
         "https://github.com/hidecard/mm-speech/releases/download/models-v1/freecoco-vocab.json",
 };
 
-pub const CATALOG: &[ModelPack] = &[FREECOCO_ASR_FP16, FREECOCO_VOCAB];
+/// Nara Mini v1 voice — Shoon (M3 Speak). Pinned from Mm Cut's
+/// verified catalog; size/SHA-256 match upstream SHA256SUMS and the
+/// local package; HF resolve URL verified 2026-12-16.
+pub const NARA_SHOON: ModelPack = ModelPack {
+    id: "nara-mini-shoon",
+    name: "Burmese AI voice — Shoon (Nara Mini v1)",
+    purpose: "Speak text-to-speech voice",
+    size_bytes: 173_121_142,
+    sha256: "e31d74e809b4129d976c261105a8f9faa7c4cf772738c66f34d0e9cd0e978ce4",
+    license: "Apache-2.0",
+    attribution:
+        "Nara Mini v1 by Nara contributors (YeeNyunn/nara-mini-v1), Apache-2.0; adapted from Kokoro, voices developed using VoxCPM2",
+    download_url:
+        "https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-shoon.nara",
+};
+
+/// Nara Mini v1 voice — Thazin (M3 Speak). Pinned from Mm Cut's
+/// verified catalog; size/SHA-256 match upstream SHA256SUMS and the
+/// local package; HF resolve URL verified 2026-12-16.
+pub const NARA_THAZIN: ModelPack = ModelPack {
+    id: "nara-mini-thazin",
+    name: "Burmese AI voice — Thazin (Nara Mini v1)",
+    purpose: "Speak text-to-speech voice",
+    size_bytes: 173_128_771,
+    sha256: "7a5ebd0fada86a1c603d644a1964b41602593a59d337ab2b5380fc26225854ea",
+    license: "Apache-2.0",
+    attribution:
+        "Nara Mini v1 by Nara contributors (YeeNyunn/nara-mini-v1), Apache-2.0; adapted from Kokoro, voices developed using VoxCPM2",
+    download_url:
+        "https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-thazin.nara",
+};
+
+/// Nara Mini v1 voice — Ko Banyar (M3 Speak). Pinned from Mm Cut's
+/// verified catalog; size/SHA-256 match upstream SHA256SUMS and the
+/// local package; HF resolve URL verified 2026-12-16.
+pub const NARA_KO_BANYAR: ModelPack = ModelPack {
+    id: "nara-mini-ko-banyar",
+    name: "Burmese AI voice — Ko Banyar (Nara Mini v1)",
+    purpose: "Speak text-to-speech voice",
+    size_bytes: 173_125_747,
+    sha256: "dbddc4d0f17787ac4f29806d0c0a05317bc1560acaaf23f5fd56a25e65b31f73",
+    license: "Apache-2.0",
+    attribution:
+        "Nara Mini v1 by Nara contributors (YeeNyunn/nara-mini-v1), Apache-2.0; adapted from Kokoro, voices developed using VoxCPM2",
+    download_url:
+        "https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-ko-banyar.nara",
+};
+
+/// Nara Mini v1 voice — Htet Myat (M3 Speak). Pinned from Mm Cut's
+/// verified catalog; size/SHA-256 match upstream SHA256SUMS and the
+/// local package; HF resolve URL verified 2026-12-16.
+pub const NARA_HTET_MYAT: ModelPack = ModelPack {
+    id: "nara-mini-htet-myat",
+    name: "Burmese AI voice — Htet Myat (Nara Mini v1)",
+    purpose: "Speak text-to-speech voice",
+    size_bytes: 173_127_303,
+    sha256: "e8eb76f4f08e5f5863ecb0153e7bde346e54b3eb5478c37c08ce4eb0a773a919",
+    license: "Apache-2.0",
+    attribution:
+        "Nara Mini v1 by Nara contributors (YeeNyunn/nara-mini-v1), Apache-2.0; adapted from Kokoro, voices developed using VoxCPM2",
+    download_url:
+        "https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-htet-myat.nara",
+};
+
+pub const CATALOG: &[ModelPack] = &[
+    FREECOCO_ASR_FP16,
+    FREECOCO_VOCAB,
+    NARA_SHOON,
+    NARA_THAZIN,
+    NARA_KO_BANYAR,
+    NARA_HTET_MYAT,
+];
 
 fn escape_json(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -120,7 +191,7 @@ mod tests {
 
     #[test]
     fn catalog_has_freecoco_fp16_with_final_urls() {
-        assert_eq!(CATALOG.len(), 2);
+        assert_eq!(CATALOG.len(), 6);
         let asr = &CATALOG[0];
         assert_eq!(asr.id, "freecoco-asr-fp16");
         assert_eq!(asr.size_bytes, 39_336_215);
@@ -135,6 +206,18 @@ mod tests {
         let vocab = &CATALOG[1];
         assert!(vocab.download_url.ends_with("/freecoco-vocab.json"));
         assert_eq!(vocab.installable(), MODELS_HOSTED);
+        // Nara voices: upstream HF URLs verified resolving 2026-12-16,
+        // sizes/hashes pinned from Mm Cut's verified catalog.
+        for voice in &CATALOG[2..] {
+            assert!(voice.id.starts_with("nara-mini-"));
+            assert!(voice.size_bytes > 173_000_000);
+            assert_eq!(voice.sha256.len(), 64);
+            assert!(voice.download_url.starts_with(
+                "https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/"
+            ));
+            assert!(voice.installable());
+        }
+        assert_eq!(CATALOG[2].id, "nara-mini-shoon");
     }
 
     #[test]

@@ -6,6 +6,7 @@ use crate::engine;
 use crate::ffmpeg;
 use crate::sha256;
 use crate::srt::{self, SrtCue};
+use crate::tts;
 
 /// Rust core version, for the About/status line and bridge round-trip check.
 pub fn core_version() -> String {
@@ -143,13 +144,41 @@ pub fn make_vtt(cues: Vec<BridgeSrtCue>) -> String {
     srt::make_vtt(&to_cues(cues))
 }
 
+/// True when this build contains the in-process Nara TTS engine.
+pub fn tts_available() -> bool {
+    tts::tts_available()
+}
+
+/// A finished synthesis crossing the bridge.
+pub struct BridgeSynth {
+    pub duration_ms: i64,
+    pub sample_rate: u32,
+    pub pieces: u32,
+}
+
+/// Synthesize Burmese `text` with the Nara voice package at
+/// `package_path` (absolute, app files dir), writing 24 kHz PCM16 WAV
+/// to `output_wav_path`. `speed` 0.5–2.0 scales encoder durations.
+pub fn synthesize_to_wav(
+    package_path: String,
+    text: String,
+    speed: f32,
+    output_wav_path: String,
+) -> Result<BridgeSynth, String> {
+    tts::synthesize_to_wav(&package_path, &text, speed, &output_wav_path).map(|r| BridgeSynth {
+        duration_ms: r.duration_ms,
+        sample_rate: r.sample_rate,
+        pieces: r.pieces,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn version_is_crate_version() {
-        assert_eq!(core_version(), "0.2.0");
+        assert_eq!(core_version(), "0.3.0");
     }
 
     #[test]

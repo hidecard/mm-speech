@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../core/asr_service.dart';
 import '../core/history_store.dart';
 import '../core/model_manager.dart';
+import '../core/tts_service.dart';
 import '../core/rust_bridge.dart';
 import 'dictate_screen.dart';
 import 'history_screen.dart';
 import 'models_screen.dart';
+import 'speak_screen.dart';
 import 'tool_screen.dart';
 import 'transcribe_screen.dart';
 
@@ -48,7 +50,7 @@ const List<ToolInfo> tools = [
     titleMy: 'စာမှ အသံထုတ်',
     description: 'Burmese text → natural AI voice, WAV export.',
     icon: Icons.record_voice_over,
-    milestone: 'M3',
+    milestone: null,
   ),
   ToolInfo(
     titleEn: 'Convert',
@@ -64,11 +66,13 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.modelManager,
     required this.asrService,
+    required this.ttsService,
     required this.historyStore,
   });
 
   final ModelManager modelManager;
   final AsrService asrService;
+  final TtsService ttsService;
   final HistoryStore historyStore;
 
   Widget _toolScreen(ToolInfo tool) {
@@ -82,6 +86,12 @@ class HomeScreen extends StatelessWidget {
       case 'Transcribe':
         return TranscribeScreen(
           asrService: asrService,
+          modelManager: modelManager,
+          historyStore: historyStore,
+        );
+      case 'Speak':
+        return SpeakScreen(
+          ttsService: ttsService,
           modelManager: modelManager,
           historyStore: historyStore,
         );

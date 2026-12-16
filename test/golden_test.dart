@@ -6,12 +6,14 @@ import 'package:mm_speech/core/asr_service.dart';
 import 'package:mm_speech/core/history_store.dart';
 import 'package:mm_speech/core/model_catalog.dart';
 import 'package:mm_speech/core/model_manager.dart';
+import 'package:mm_speech/core/tts_service.dart';
 import 'package:mm_speech/main.dart';
 
 MmSpeechApp testApp(ModelManager manager, Directory tmp) {
   return MmSpeechApp(
     modelManager: manager,
     asrService: AsrService(modelManager: manager, appDir: tmp),
+    ttsService: TtsService(modelManager: manager, workDir: tmp),
     historyStore: HistoryStore(file: File('${tmp.path}/history.json')),
   );
 }
@@ -85,6 +87,33 @@ void main() {
       const Size(360, 800),
       Brightness.dark,
       tapText: 'Transcribe',
+    );
+  });
+  testWidgets('golden speak phone light', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'speak_phone_light',
+      const Size(390, 844),
+      Brightness.light,
+      tapText: 'Speak',
+    );
+  });
+  testWidgets('golden speak phone dark', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'speak_phone_dark',
+      const Size(360, 800),
+      Brightness.dark,
+      tapText: 'Speak',
+    );
+  });
+  testWidgets('golden speak desktop light', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'speak_desktop_light',
+      const Size(1280, 800),
+      Brightness.light,
+      tapText: 'Speak',
     );
   });
   testWidgets('golden transcribe desktop light', skip: !hasGoldens, (t) async {
