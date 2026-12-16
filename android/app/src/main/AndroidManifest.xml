@@ -8,7 +8,16 @@
     <application
         android:label="Mm Speech"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:extractNativeLibs="true">
+        <!-- First phone test build: another of Smith's Flutter APKs
+             exited immediately on his Redmi, suspected Impeller
+             Vulkan GPU-driver crash. Fall back to Skia/OpenGL (this
+             is a simple form/list UI, no Impeller performance need),
+             mirroring Mm AI Train Engine's launch fix. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
