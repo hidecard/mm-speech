@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'core/asr_service.dart';
+import 'core/history_store.dart';
 import 'core/model_manager.dart';
 import 'core/rust_bridge.dart';
 import 'ui/home_screen.dart';
@@ -16,13 +18,31 @@ Future<void> main() async {
     catalog: effectiveCatalog,
   );
   await modelManager.refresh();
-  runApp(MmSpeechApp(modelManager: modelManager));
+  final historyStore = HistoryStore(
+    file: File('${supportDir.path}/history.json'),
+  );
+  await historyStore.load();
+  final asrService = AsrService(modelManager: modelManager, appDir: supportDir);
+  runApp(
+    MmSpeechApp(
+      modelManager: modelManager,
+      asrService: asrService,
+      historyStore: historyStore,
+    ),
+  );
 }
 
 class MmSpeechApp extends StatelessWidget {
-  const MmSpeechApp({super.key, required this.modelManager});
+  const MmSpeechApp({
+    super.key,
+    required this.modelManager,
+    required this.asrService,
+    required this.historyStore,
+  });
 
   final ModelManager modelManager;
+  final AsrService asrService;
+  final HistoryStore historyStore;
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +62,11 @@ class MmSpeechApp extends StatelessWidget {
         useMaterial3: true,
       ),
       themeMode: ThemeMode.system,
-      home: HomeScreen(modelManager: modelManager),
+      home: HomeScreen(
+        modelManager: modelManager,
+        asrService: asrService,
+        historyStore: historyStore,
+      ),
     );
   }
 }

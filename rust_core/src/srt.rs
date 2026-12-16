@@ -41,6 +41,35 @@ pub fn make_srt(cues: &[SrtCue]) -> String {
     out
 }
 
+fn vtt_timestamp(ms: i64) -> String {
+    timestamp(ms).replace(',', ".")
+}
+
+/// Render cues as a WebVTT document (same sorting/empty rules as SRT).
+/// Returns an empty string for no usable cues.
+pub fn make_vtt(cues: &[SrtCue]) -> String {
+    let mut usable: Vec<&SrtCue> = cues.iter().filter(|c| !c.text.trim().is_empty()).collect();
+    if usable.is_empty() {
+        return String::new();
+    }
+    usable.sort_by_key(|c| c.start_ms);
+    let mut out = String::from("WEBVTT\n\n");
+    for cue in usable {
+        let end = if cue.end_ms > cue.start_ms {
+            cue.end_ms
+        } else {
+            cue.start_ms + 1
+        };
+        out.push_str(&format!(
+            "{} --> {}\n{}\n\n",
+            vtt_timestamp(cue.start_ms),
+            vtt_timestamp(end),
+            cue.text.trim()
+        ));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,6 +102,13 @@ mod tests {
         assert!(srt.starts_with("1\n00:00:01,000"));
         assert!(srt.contains("\na\n"));
         assert!(!srt.contains("00:00:00,000"));
+    }
+
+    #[test]
+    fn renders_vtt() {
+        let vtt = make_vtt(&[cue(0, 2150, "မင်္ဂလာပါ")]);
+        assert_eq!(vtt, "WEBVTT\n\n00:00:00.000 --> 00:00:02.150\nမင်္ဂလာပါ\n\n");
+        assert_eq!(make_vtt(&[]), "");
     }
 
     #[test]

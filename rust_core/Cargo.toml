@@ -1,15 +1,26 @@
 [package]
 name = "mm_speech_core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Mm Speech core: Burmese ASR model catalog, SHA-256 verification, subtitle (SRT) writing. Pure std, on-device, no API."
+description = "Mm Speech core: freecoco Burmese ASR (ONNX, in-process), VAD chunking, model catalog, SHA-256 verification, subtitle writing, FFmpeg bridge. On-device, no API."
 license = "MIT"
 
-# Core logic is pure std; the only crate is flutter_rust_bridge for the
-# Dart<->Rust bindings generated from api.rs. The ONNX Runtime ASR engine
-# arrives behind api.rs in M2.
+# Default build is pure std + flutter_rust_bridge: catalog, SHA-256,
+# WAV, VAD, CTC decode, SRT/VTT, FFmpeg command building — all
+# unit-tested offline with no native downloads.
+# The `asr-ort` feature adds the ONNX Runtime engine (ort crate
+# MIT/Apache-2.0, ONNX Runtime MIT), statically linked in-process on
+# Android/Windows/macOS/Linux. App builds enable it via cargokit.yaml;
+# CI also compile-checks it. `lax-feature-matching` lets ort-sys pick
+# the prebuilt dist per target (Android nnapi, Windows directml,
+# macOS coreml, Linux none) — same ort version Mm Cut ships.
+[features]
+default = []
+asr-ort = ["dep:ort"]
+
 [dependencies]
 flutter_rust_bridge = "=2.11.1"
+ort = { version = "=2.0.0-rc.15", optional = true, default-features = false, features = ["std", "ndarray", "download-binaries", "tls-rustls", "lax-feature-matching"] }
 
 [lib]
 name = "mm_speech_core"

@@ -2,6 +2,8 @@
 //! keep it small and real — no placeholder AI results.
 
 use crate::catalog;
+use crate::engine;
+use crate::ffmpeg;
 use crate::sha256;
 use crate::srt::{self, SrtCue};
 
@@ -10,8 +12,8 @@ pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-/// Model catalog JSON (see catalog.rs). Packs without a verified download
-/// URL report `installable: false`.
+/// Model catalog JSON (see catalog.rs). Packs report
+/// `installable: false` until the models-v1 assets are verified live.
 pub fn model_catalog_json() -> String {
     catalog::catalog_json()
 }
@@ -21,6 +23,99 @@ pub fn sha256_hex(data: Vec<u8>) -> String {
     sha256::sha256_hex(&data)
 }
 
+/// True when this build contains the in-process ONNX ASR engine.
+pub fn asr_available() -> bool {
+    engine::asr_available()
+}
+
+/// One transcribed segment crossing the bridge.
+pub struct BridgeSegment {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub text: String,
+}
+
+/// A finished transcription crossing the bridge.
+pub struct BridgeTranscript {
+    pub segments: Vec<BridgeSegment>,
+    pub text: String,
+    pub duration_ms: i64,
+}
+
+fn bridge_transcript(t: engine::Transcript) -> BridgeTranscript {
+    BridgeTranscript {
+        segments: t
+            .segments
+            .into_iter()
+            .map(|s| BridgeSegment {
+                start_ms: s.start_ms,
+                end_ms: s.end_ms,
+                text: s.text,
+            })
+            .collect(),
+        text: t.text,
+        duration_ms: t.duration_ms,
+    }
+}
+
+/// Transcribe mono samples (Dictate mic chunks / decoded audio).
+/// `model_path`/`vocab_path` are absolute paths in the app files dir.
+pub fn transcribe_samples(
+    model_path: String,
+    vocab_path: String,
+    samples: Vec<f32>,
+    sample_rate: u32,
+) -> Result<BridgeTranscript, String> {
+    engine::transcribe_samples(&model_path, &vocab_path, &samples, sample_rate)
+        .map(bridge_transcript)
+}
+
+/// Transcribe a WAV file (any rate/channels). Compressed audio/video
+/// goes through `extract_audio` first.
+pub fn transcribe_wav_file(
+    model_path: String,
+    vocab_path: String,
+    wav_path: String,
+) -> Result<BridgeTranscript, String> {
+    engine::transcribe_wav_file(&model_path, &vocab_path, &wav_path).map(bridge_transcript)
+}
+
+/// Locate FFmpeg for compressed-format extraction / burn-in.
+/// Returns the absolute path, or an empty string when none is found
+/// (the UI must say so honestly). `app_dir` is where a bundled build
+/// will live.
+pub fn ffmpeg_path(app_dir: String) -> String {
+    ffmpeg::locate_ffmpeg(&app_dir)
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default()
+}
+
+/// Extract the audio track of `input_path` (audio or video) to a
+/// 16 kHz mono WAV at `output_wav_path` using FFmpeg.
+pub fn extract_audio(
+    ffmpeg: String,
+    input_path: String,
+    output_wav_path: String,
+) -> Result<(), String> {
+    ffmpeg::extract_audio(std::path::Path::new(&ffmpeg), &input_path, &output_wav_path)
+}
+
+/// Burn the SRT at `srt_path` into `input_video`, writing
+/// `output_video`. Returns the video encoder that succeeded.
+pub fn burn_in_subtitles(
+    ffmpeg: String,
+    input_video: String,
+    srt_path: String,
+    output_video: String,
+) -> Result<String, String> {
+    ffmpeg::burn_in_subtitles(
+        std::path::Path::new(&ffmpeg),
+        &input_video,
+        &srt_path,
+        &output_video,
+    )
+}
+
 /// One subtitle cue crossing the bridge.
 pub struct BridgeSrtCue {
     pub start_ms: i64,
@@ -28,17 +123,24 @@ pub struct BridgeSrtCue {
     pub text: String,
 }
 
-/// Render subtitle cues as an SRT document (empty string = no usable cues).
-pub fn make_srt(cues: Vec<BridgeSrtCue>) -> String {
-    let cues: Vec<SrtCue> = cues
-        .into_iter()
+fn to_cues(cues: Vec<BridgeSrtCue>) -> Vec<SrtCue> {
+    cues.into_iter()
         .map(|c| SrtCue {
             start_ms: c.start_ms,
             end_ms: c.end_ms,
             text: c.text,
         })
-        .collect();
-    srt::make_srt(&cues)
+        .collect()
+}
+
+/// Render subtitle cues as an SRT document (empty string = no usable cues).
+pub fn make_srt(cues: Vec<BridgeSrtCue>) -> String {
+    srt::make_srt(&to_cues(cues))
+}
+
+/// Render subtitle cues as a WebVTT document (empty = no usable cues).
+pub fn make_vtt(cues: Vec<BridgeSrtCue>) -> String {
+    srt::make_vtt(&to_cues(cues))
 }
 
 #[cfg(test)]
@@ -47,7 +149,7 @@ mod tests {
 
     #[test]
     fn version_is_crate_version() {
-        assert_eq!(core_version(), "0.1.0");
+        assert_eq!(core_version(), "0.2.0");
     }
 
     #[test]

@@ -28,5 +28,7 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Mm Speech uses the microphone for offline Burmese dictation. Audio never leaves this device.</string>
 </dict>
 </plist>

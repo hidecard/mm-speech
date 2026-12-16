@@ -1,0 +1,10 @@
+# Cargokit options for the mm_speech_core crate (read by the vendored
+# cargokit build tool from the manifest dir). App builds enable the
+# ONNX ASR engine; plain `cargo test` stays dependency-light.
+cargo:
+  debug:
+    extra_flags: ["--features", "asr-ort"]
+  profile:
+    extra_flags: ["--features", "asr-ort"]
+  release:
+    extra_flags: ["--features", "asr-ort"]

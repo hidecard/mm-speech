@@ -5,13 +5,19 @@ downloads or bundles keep their own licences:
 
 | Component | Use | Licence |
 | --- | --- | --- |
-| freococo `myanmar_asr` (+ thura2 ONNX export) | Burmese speech recognition candidate | Apache-2.0 |
-| Burmese fine-tuned Whisper (base/small) | Speech recognition / subtitles candidate | Apache-2.0 |
-| Nara Mini v1 voices (Shoon, Thazin, Ko Banyar, Htet Myat) | Burmese text-to-speech | Apache-2.0, attribution preserved |
+| freococo `myanmar_asr` model | Burmese speech recognition (Dictate + Transcribe) | Apache-2.0 |
+| thura2 ONNX export of freococo | ONNX graph the fp16 pack is converted from | Apache-2.0 |
+| fp16 conversion of the above | `freecoco-asr-fp16.onnx` model pack (39,336,215 B, SHA-256 `0c0a365e…e40`) | Apache-2.0, conversion by Mm Speech |
+| `freecoco-vocab.json` | Syllable vocabulary (60,989 B, SHA-256 `5154e188…e8e`) | Apache-2.0 |
+| ONNX Runtime (via `ort` crate 2.0.0-rc.15) | In-process ASR inference, statically linked | MIT (runtime), MIT/Apache-2.0 (ort crate) |
+| flutter_rust_bridge 2.11.1 + cargokit | Dart↔Rust FFI | MIT |
+| record 6.2.1, file_picker 11.0.3, path_provider 2.1.5 | Mic capture, file picking, app directories | MIT / BSD-3-Clause (per package) |
+| FFmpeg (located on device, not yet bundled) | Compressed audio/video extraction, subtitle burn-in | LGPL-2.1+ for the builds we will bundle; a system FFmpeg keeps its own licence |
+| Nara Mini v1 voices (Shoon, Thazin, Ko Banyar, Htet Myat) | Burmese text-to-speech (M3, not yet integrated) | Apache-2.0, attribution preserved |
 | MyanmarTTS (StableTTS + Vocos) | Experimental future voice engine | CC0 1.0 weights, MIT code/vocoder |
-| Rabbit Converter / myanmar-tools | Zawgyi ⇄ Unicode conversion | Verify exact port licence before shipping |
-| ONNX Runtime, whisper.cpp, FFmpeg, Flutter, Rust crates | Runtime / media / UI | Their respective licences; FFmpeg builds must stay LGPL-compliant |
+| Rabbit Converter / myanmar-tools | Zawgyi ⇄ Unicode conversion (M4) | Verify exact port licence before shipping |
 
-Exact versions, checksums and licence texts will be pinned here when each
-component is integrated. No model is bundled in this repository; models are
-downloaded separately by the app.
+Whisper was dropped from Mm Speech v1 by the M0 spike (it remains in
+Mm Cut). No model is bundled in this repository; models are downloaded
+separately by the app from the `models-v1` release and verified by
+SHA-256 before use.

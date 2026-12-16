@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../core/asr_service.dart';
+import '../core/history_store.dart';
 import '../core/model_manager.dart';
 import '../core/rust_bridge.dart';
+import 'dictate_screen.dart';
 import 'history_screen.dart';
 import 'models_screen.dart';
 import 'tool_screen.dart';
+import 'transcribe_screen.dart';
 
 class ToolInfo {
   const ToolInfo({
@@ -20,8 +24,8 @@ class ToolInfo {
   final String description;
   final IconData icon;
 
-  /// Milestone that ships the real tool (honest placeholder until then).
-  final String milestone;
+  /// Milestone that ships the real tool; null once shipped.
+  final String? milestone;
 }
 
 const List<ToolInfo> tools = [
@@ -30,14 +34,14 @@ const List<ToolInfo> tools = [
     titleMy: 'အသံပြော စာထွက်',
     description: 'Speak Burmese, get text. Offline, on-device.',
     icon: Icons.mic,
-    milestone: 'M2',
+    milestone: null,
   ),
   ToolInfo(
     titleEn: 'Transcribe',
     titleMy: 'စာနှင့် subtitle ထုတ်',
     description: 'Audio or video file → Burmese text + SRT subtitles.',
     icon: Icons.subtitles,
-    milestone: 'M2',
+    milestone: null,
   ),
   ToolInfo(
     titleEn: 'Speak',
@@ -56,9 +60,35 @@ const List<ToolInfo> tools = [
 ];
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.modelManager});
+  const HomeScreen({
+    super.key,
+    required this.modelManager,
+    required this.asrService,
+    required this.historyStore,
+  });
 
   final ModelManager modelManager;
+  final AsrService asrService;
+  final HistoryStore historyStore;
+
+  Widget _toolScreen(ToolInfo tool) {
+    switch (tool.titleEn) {
+      case 'Dictate':
+        return DictateScreen(
+          asrService: asrService,
+          modelManager: modelManager,
+          historyStore: historyStore,
+        );
+      case 'Transcribe':
+        return TranscribeScreen(
+          asrService: asrService,
+          modelManager: modelManager,
+          historyStore: historyStore,
+        );
+      default:
+        return ToolScreen(tool: tool, modelManager: modelManager);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,9 +100,14 @@ class HomeScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.history),
             tooltip: 'History',
-            onPressed: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute<void>(builder: (_) => const HistoryScreen())),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => HistoryScreen(
+                  historyStore: historyStore,
+                  asrService: asrService,
+                ),
+              ),
+            ),
           ),
           IconButton(
             icon: const Icon(Icons.download_for_offline),
@@ -135,10 +170,7 @@ class HomeScreen extends StatelessWidget {
                       child: InkWell(
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => ToolScreen(
-                              tool: tool,
-                              modelManager: modelManager,
-                            ),
+                            builder: (_) => _toolScreen(tool),
                           ),
                         ),
                         child: Padding(
@@ -165,7 +197,11 @@ class HomeScreen extends StatelessWidget {
                                 ),
                               ),
                               Chip(
-                                label: Text('Coming in ${tool.milestone}'),
+                                label: Text(
+                                  tool.milestone == null
+                                      ? 'Ready · အသင့်ဖြစ်'
+                                      : 'Coming in ${tool.milestone}',
+                                ),
                                 visualDensity: VisualDensity.compact,
                               ),
                             ],

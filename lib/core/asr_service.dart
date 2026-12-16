@@ -1,0 +1,171 @@
+/// App-facing ASR service: resolves installed model pack paths and
+/// calls the Rust engine through the bridge. Every failure is a real
+/// error string for the UI — nothing here fabricates a transcript.
+library;
+
+import 'dart:io';
+
+import '../src/rust/api.dart' as rust_api;
+import 'history_store.dart';
+import 'model_catalog.dart';
+import 'model_manager.dart';
+import 'rust_bridge.dart';
+
+class AsrResult {
+  const AsrResult({
+    required this.text,
+    required this.segments,
+    required this.durationMs,
+  });
+
+  final String text;
+  final List<HistorySegment> segments;
+  final int durationMs;
+}
+
+class AsrService {
+  AsrService({required this.modelManager, required this.appDir});
+
+  final ModelManager modelManager;
+
+  /// App support directory (absolute) — FFmpeg bundled-build lookup.
+  final Directory appDir;
+
+  ModelPack get _modelPack =>
+      modelManager.catalog.firstWhere((p) => p.id == 'freecoco-asr-fp16');
+  ModelPack get _vocabPack =>
+      modelManager.catalog.firstWhere((p) => p.id == 'freecoco-vocab');
+
+  /// Both packs installed on disk (exact catalogued sizes).
+  bool get modelInstalled =>
+      modelManager.stateOf(_modelPack) == ModelState.installed &&
+      modelManager.stateOf(_vocabPack) == ModelState.installed;
+
+  /// Packs that still need downloading (empty when ready).
+  List<ModelPack> get missingPacks => [
+    for (final pack in [_modelPack, _vocabPack])
+      if (modelManager.stateOf(pack) != ModelState.installed) pack,
+  ];
+
+  String get _modelPath => modelManager.fileFor(_modelPack).path;
+  String get _vocabPath => modelManager.fileFor(_vocabPack).path;
+
+  void _requireReady() {
+    if (!rustCoreReady) {
+      throw StateError(
+        'Rust core is not loaded, so the ASR engine cannot run.',
+      );
+    }
+    if (!modelInstalled) {
+      throw StateError(
+        'Burmese speech model is not installed yet. '
+        'Download it in Models first.',
+      );
+    }
+  }
+
+  AsrResult _convert(rust_api.BridgeTranscript t) => AsrResult(
+    text: t.text,
+    segments: t.segments
+        .map(
+          (s) =>
+              HistorySegment(startMs: s.startMs, endMs: s.endMs, text: s.text),
+        )
+        .toList(),
+    durationMs: t.durationMs,
+  );
+
+  /// Transcribe mono samples (Dictate). Any sample rate; Rust
+  /// resamples to 16 kHz and VAD-chunks at ≤10 s.
+  Future<AsrResult> transcribeSamples(
+    List<double> samples,
+    int sampleRate,
+  ) async {
+    _requireReady();
+    final t = await rust_api.transcribeSamples(
+      modelPath: _modelPath,
+      vocabPath: _vocabPath,
+      samples: samples,
+      sampleRate: sampleRate,
+    );
+    return _convert(t);
+  }
+
+  /// Transcribe a WAV file directly (no FFmpeg needed).
+  Future<AsrResult> transcribeWavFile(String wavPath) async {
+    _requireReady();
+    final t = await rust_api.transcribeWavFile(
+      modelPath: _modelPath,
+      vocabPath: _vocabPath,
+      wavPath: wavPath,
+    );
+    return _convert(t);
+  }
+
+  /// Absolute FFmpeg path, or empty when none is available.
+  Future<String> ffmpegPath() async {
+    if (!rustCoreReady) return '';
+    return rust_api.ffmpegPath(appDir: appDir.path);
+  }
+
+  /// Extract audio from a compressed audio/video file to WAV via
+  /// FFmpeg. Throws with FFmpeg's own error tail on failure.
+  Future<void> extractAudio(
+    String ffmpeg,
+    String inputPath,
+    String outputWavPath,
+  ) => rust_api.extractAudio(
+    ffmpeg: ffmpeg,
+    inputPath: inputPath,
+    outputWavPath: outputWavPath,
+  );
+
+  /// Burn an SRT file into a video. Returns the encoder used.
+  Future<String> burnInSubtitles(
+    String ffmpeg,
+    String inputVideo,
+    String srtPath,
+    String outputVideo,
+  ) => rust_api.burnInSubtitles(
+    ffmpeg: ffmpeg,
+    inputVideo: inputVideo,
+    srtPath: srtPath,
+    outputVideo: outputVideo,
+  );
+
+  Future<String> makeSrt(List<HistorySegment> segments) =>
+      rust_api.makeSrt(cues: _cues(segments));
+
+  Future<String> makeVtt(List<HistorySegment> segments) =>
+      rust_api.makeVtt(cues: _cues(segments));
+
+  List<rust_api.BridgeSrtCue> _cues(List<HistorySegment> segments) => segments
+      .map(
+        (s) => rust_api.BridgeSrtCue(
+          startMs: s.startMs,
+          endMs: s.endMs,
+          text: s.text,
+        ),
+      )
+      .toList();
+}
+
+/// Shared "model not installed" panel data for Dictate/Transcribe.
+bool isWavPath(String path) => path.toLowerCase().endsWith('.wav');
+
+const List<String> audioExtensions = [
+  'wav',
+  'mp3',
+  'm4a',
+  'aac',
+  'ogg',
+  'opus',
+  'flac',
+  'wma',
+];
+const List<String> videoExtensions = ['mp4', 'mov', 'mkv', 'webm', 'avi'];
+
+bool isVideoPath(String path) {
+  final lower = path.toLowerCase();
+  return videoExtensions.any((e) => lower.endsWith('.$e'));
+}

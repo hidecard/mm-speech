@@ -1,7 +1,8 @@
 /// Model pack catalog types. The Rust core is the source of truth
 /// (`model_catalog_json`); [fallbackCatalog] mirrors it for when the
 /// native library cannot load, so the Models screen stays honest either
-/// way. A pack is installable only with a verified URL + SHA-256.
+/// way. URLs are final (models-v1 release assets) but a pack is only
+/// installable once the upload is verified live — see [modelsHosted].
 library;
 
 import 'dart:convert';
@@ -16,6 +17,7 @@ class ModelPack {
     required this.license,
     required this.attribution,
     required this.downloadUrl,
+    this.installableOverride,
   });
 
   final String id;
@@ -26,10 +28,15 @@ class ModelPack {
   final String license;
   final String attribution;
 
-  /// Empty while the pack is not hosted yet — never a guessed URL.
+  /// Final models-v1 release-asset URL.
   final String downloadUrl;
 
-  bool get installable => downloadUrl.isNotEmpty && sha256.length == 64;
+  /// Installable flag from the Rust catalog JSON, when present.
+  final bool? installableOverride;
+
+  bool get installable =>
+      installableOverride ??
+      (modelsHosted && downloadUrl.isNotEmpty && sha256.length == 64);
 
   String get sizeLabel {
     if (sizeBytes >= 1024 * 1024) {
@@ -47,6 +54,7 @@ class ModelPack {
     license: json['license'] as String,
     attribution: json['attribution'] as String,
     downloadUrl: json['downloadUrl'] as String? ?? '',
+    installableOverride: json['installable'] as bool?,
   );
 }
 
@@ -57,10 +65,13 @@ List<ModelPack> parseCatalogJson(String json) {
       .toList();
 }
 
+/// Whether the models-v1 release assets are actually live. Mirror of
+/// `MODELS_HOSTED` in rust_core/src/catalog.rs — flip both only after
+/// the upload is verified to resolve.
+const bool modelsHosted = false;
+
 /// Mirror of rust_core/src/catalog.rs. Keep in sync; the catalog test
-/// pins the freecoco fp16 checksum/size so drift fails loudly.
-/// Hosting the fp16 pack is the M2 entry task — until then these packs
-/// are honestly not installable.
+/// pins the freecoco fp16 checksum/size/URL so drift fails loudly.
 const List<ModelPack> fallbackCatalog = [
   ModelPack(
     id: 'freecoco-asr-fp16',
@@ -69,8 +80,11 @@ const List<ModelPack> fallbackCatalog = [
     sizeBytes: 39336215,
     sha256: '0c0a365e07eac0939c0a4f996fd6e9dcdbe456e48bdee13b6c213d5f9ae22e40',
     license: 'Apache-2.0',
-    attribution: 'Model by freococo (myanmar_asr), ONNX export by thura2',
-    downloadUrl: '',
+    attribution:
+        'Model by freococo (myanmar_asr), ONNX export by thura2, '
+        'fp16 conversion by Mm Speech',
+    downloadUrl:
+        'https://github.com/hidecard/mm-speech/releases/download/models-v1/freecoco-asr-fp16.onnx',
   ),
   ModelPack(
     id: 'freecoco-vocab',
@@ -80,6 +94,7 @@ const List<ModelPack> fallbackCatalog = [
     sha256: '5154e188dec1e665f0d6411f003ba91bbdf62757f45c5188f39d018e058a4e8e',
     license: 'Apache-2.0',
     attribution: 'Vocabulary by freococo (myanmar_asr)',
-    downloadUrl: '',
+    downloadUrl:
+        'https://github.com/hidecard/mm-speech/releases/download/models-v1/freecoco-vocab.json',
   ),
 ];

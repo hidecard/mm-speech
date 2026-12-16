@@ -52,7 +52,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
       case ModelState.notInstalled:
         return pack.installable
             ? 'Not installed'
-            : 'Not hosted yet — download opens in M2';
+            : 'Not hosted yet — download opens when models-v1 is published';
     }
   }
 

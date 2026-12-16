@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.0 (unreleased, M2 Dictate + Transcribe)
+
+- **ASR engine in-process**: freecoco fp16 ONNX via `ort` 2.0.0-rc.15
+  statically linked into the Rust core on Android/Windows/macOS/Linux
+  (feature-gated `asr-ort`; plain `cargo test` stays pure-std).
+  Greedy CTC decode + Burmese detokenization, energy VAD chunking
+  ≤10 s (tuned on the 40-clip M0 set: CER 9.55% chunked vs 9.91%
+  single-pass; >12 s clips 12.36% vs 12.72%).
+- **Dictate**: mic capture (PCM16 16 kHz stream, runtime permission),
+  ~8 s pseudo-live chunks cut at quiet points, editable result,
+  copy, save to history.
+- **Transcribe**: audio/video file → timestamped segments, editable
+  text, TXT/SRT/VTT export, subtitle burn-in for video. WAV decodes
+  natively everywhere; compressed formats extract via FFmpeg when
+  one is found (located, not yet bundled — UI says so honestly).
+- **History**: local JSON store (list/open/delete, export), no cloud.
+- **Model hosting staged**: `models-v1` release assets prepared
+  (freecoco-asr-fp16.onnx 39,336,215 B + freecoco-vocab.json,
+  SHA256SUMS, attribution); catalog URLs are final and installable
+  flips on once the upload is verified live.
+- macOS mic/network/file entitlements; record + file_picker pinned
+  for Flutter 3.35.
+
 ## 0.1.0 (unreleased, M1 skeleton)
 
 - Flutter app for Android/Windows/macOS/Linux: home with Dictate,

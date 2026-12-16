@@ -4,10 +4,14 @@
 //! `myanmar_asr` fp16 ONNX is the sole ASR engine for Dictate and
 //! Transcribe/subtitles; Whisper is dropped from Mm Speech v1.
 //!
-//! Honesty rule: a pack is only `installable` when a real download URL and
-//! SHA-256 have been verified. The fp16 file exists locally from the spike
-//! (checksum below) but is not hosted yet, so it is catalogued as
-//! not-yet-hosted — never invent a URL.
+//! Honesty rule: a pack is only `installable` when its download URL has
+//! been verified to resolve. The URLs below are final (deterministic
+//! GitHub release-asset URLs for the `models-v1` pre-release, staged in
+//! M2), but the release upload itself is a separate step: until the
+//! assets are live, `MODELS_HOSTED` stays false and the app honestly
+//! reports the packs as not hosted yet. Flip that one constant (and its
+//! Dart mirror) after verifying the assets resolve — nothing else
+//! changes.
 
 /// One downloadable model pack.
 pub struct ModelPack {
@@ -18,20 +22,30 @@ pub struct ModelPack {
     pub sha256: &'static str,
     pub license: &'static str,
     pub attribution: &'static str,
-    /// Verified download URL, empty while not hosted.
+    /// Final download URL (models-v1 release asset). Only treated as
+    /// installable once `MODELS_HOSTED` is flipped after upload.
     pub download_url: &'static str,
 }
 
 impl ModelPack {
     pub fn installable(&self) -> bool {
-        !self.download_url.is_empty() && self.sha256.len() == 64
+        MODELS_HOSTED && !self.download_url.is_empty() && self.sha256.len() == 64
     }
 }
+
+/// Whether the `models-v1` release assets are actually live. Staged
+/// 2026-12-16 (files + SHA256SUMS + release notes prepared); flip to
+/// true only after the upload is verified to resolve. The Dart mirror
+/// is `modelsHosted` in lib/core/model_catalog.dart.
+pub const MODELS_HOSTED: bool = false;
+
+/// Base URL of the model-pack release (deterministic asset URLs).
+pub const MODELS_RELEASE_BASE: &str =
+    "https://github.com/hidecard/mm-speech/releases/download/models-v1";
 
 /// freecoco ASR fp16 pack produced in the M0 spike
 /// (tools/spike/quantize_int8.py fp16 conversion of the thura2 ONNX export).
 /// 39,336,215 bytes; SHA-256 verified from the spike file on 2026-12-16.
-/// Hosting (GitHub release asset) is the M2 entry task.
 pub const FREECOCO_ASR_FP16: ModelPack = ModelPack {
     id: "freecoco-asr-fp16",
     name: "Burmese speech recognition (freecoco, fp16)",
@@ -39,8 +53,10 @@ pub const FREECOCO_ASR_FP16: ModelPack = ModelPack {
     size_bytes: 39_336_215,
     sha256: "0c0a365e07eac0939c0a4f996fd6e9dcdbe456e48bdee13b6c213d5f9ae22e40",
     license: "Apache-2.0",
-    attribution: "Model by freococo (myanmar_asr), ONNX export by thura2",
-    download_url: "",
+    attribution:
+        "Model by freococo (myanmar_asr), ONNX export by thura2, fp16 conversion by Mm Speech",
+    download_url:
+        "https://github.com/hidecard/mm-speech/releases/download/models-v1/freecoco-asr-fp16.onnx",
 };
 
 /// Syllable vocabulary that ships with the ASR pack (61 KB, from the same
@@ -53,7 +69,8 @@ pub const FREECOCO_VOCAB: ModelPack = ModelPack {
     sha256: "5154e188dec1e665f0d6411f003ba91bbdf62757f45c5188f39d018e058a4e8e",
     license: "Apache-2.0",
     attribution: "Vocabulary by freococo (myanmar_asr)",
-    download_url: "",
+    download_url:
+        "https://github.com/hidecard/mm-speech/releases/download/models-v1/freecoco-vocab.json",
 };
 
 pub const CATALOG: &[ModelPack] = &[FREECOCO_ASR_FP16, FREECOCO_VOCAB];
@@ -102,15 +119,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn catalog_has_freecoco_fp16_not_yet_hosted() {
+    fn catalog_has_freecoco_fp16_with_final_urls() {
         assert_eq!(CATALOG.len(), 2);
         let asr = &CATALOG[0];
         assert_eq!(asr.id, "freecoco-asr-fp16");
         assert_eq!(asr.size_bytes, 39_336_215);
         assert_eq!(asr.sha256.len(), 64);
-        // Not hosted yet: must not claim installable or carry a fake URL.
-        assert!(!asr.installable());
-        assert!(asr.download_url.is_empty());
+        // Final deterministic release URLs; installable only once the
+        // upload is verified live (MODELS_HOSTED flip).
+        assert_eq!(
+            asr.download_url,
+            "https://github.com/hidecard/mm-speech/releases/download/models-v1/freecoco-asr-fp16.onnx"
+        );
+        assert_eq!(asr.installable(), MODELS_HOSTED);
+        let vocab = &CATALOG[1];
+        assert!(vocab.download_url.ends_with("/freecoco-vocab.json"));
+        assert_eq!(vocab.installable(), MODELS_HOSTED);
     }
 
     #[test]
@@ -118,7 +142,7 @@ mod tests {
         let json = catalog_json();
         assert!(json.starts_with("[{"));
         assert!(json.ends_with("}]"));
-        assert!(json.contains("\"installable\":false"));
+        assert!(json.contains(&format!("\"installable\":{}", MODELS_HOSTED)));
         assert!(json.contains("0c0a365e07eac0939c0a4f996fd6e9dcdbe456e48bdee13b6c213d5f9ae22e40"));
     }
 }

@@ -2,9 +2,19 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mm_speech/core/asr_service.dart';
+import 'package:mm_speech/core/history_store.dart';
 import 'package:mm_speech/core/model_catalog.dart';
 import 'package:mm_speech/core/model_manager.dart';
 import 'package:mm_speech/main.dart';
+
+MmSpeechApp testApp(ModelManager manager, Directory tmp) {
+  return MmSpeechApp(
+    modelManager: manager,
+    asrService: AsrService(modelManager: manager, appDir: tmp),
+    historyStore: HistoryStore(file: File('${tmp.path}/history.json')),
+  );
+}
 
 void main() {
   // Golden PNGs are binary and cannot travel through the UTF-8 snapshot
@@ -24,16 +34,21 @@ void main() {
     WidgetTester tester,
     String name,
     Size size,
-    Brightness brightness,
-  ) async {
+    Brightness brightness, {
+    String? tapText,
+  }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     tester.platformDispatcher.platformBrightnessTestValue = brightness;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
-    await tester.pumpWidget(MmSpeechApp(modelManager: manager));
+    await tester.pumpWidget(testApp(manager, tmp));
     await tester.pump();
+    if (tapText != null) {
+      await tester.tap(find.text(tapText));
+      await tester.pumpAndSettle();
+    }
     await expectLater(
       find.byType(MmSpeechApp),
       matchesGoldenFile('goldens/$name.png'),
@@ -51,5 +66,34 @@ void main() {
   });
   testWidgets('golden desktop dark', skip: !hasGoldens, (t) async {
     await shot(t, 'desktop_dark', const Size(1280, 800), Brightness.dark);
+  });
+  // M2 screens in their model-not-installed gate state (the state a
+  // fresh install sees); layout must not overlap at any width/theme.
+  testWidgets('golden dictate phone light', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'dictate_phone_light',
+      const Size(390, 844),
+      Brightness.light,
+      tapText: 'Dictate',
+    );
+  });
+  testWidgets('golden transcribe phone dark', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'transcribe_phone_dark',
+      const Size(360, 800),
+      Brightness.dark,
+      tapText: 'Transcribe',
+    );
+  });
+  testWidgets('golden transcribe desktop light', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'transcribe_desktop_light',
+      const Size(1280, 800),
+      Brightness.light,
+      tapText: 'Transcribe',
+    );
   });
 }

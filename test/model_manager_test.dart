@@ -30,8 +30,9 @@ void main() {
         asr.sha256,
         '0c0a365e07eac0939c0a4f996fd6e9dcdbe456e48bdee13b6c213d5f9ae22e40',
       );
-      expect(asr.installable, isFalse);
-      expect(asr.downloadUrl, isEmpty);
+      // Final URL is pinned; installable only once models-v1 is live.
+      expect(asr.installable, modelsHosted);
+      expect(asr.downloadUrl, endsWith('/models-v1/freecoco-asr-fp16.onnx'));
     });
 
     test('parses rust catalog json', () {

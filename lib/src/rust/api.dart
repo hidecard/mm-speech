@@ -6,11 +6,13 @@
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `bridge_transcript`, `to_cues`
+
 /// Rust core version, for the About/status line and bridge round-trip check.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
 
-/// Model catalog JSON (see catalog.rs). Packs without a verified download
-/// URL report `installable: false`.
+/// Model catalog JSON (see catalog.rs). Packs report
+/// `installable: false` until the models-v1 assets are verified live.
 Future<String> modelCatalogJson() =>
     RustLib.instance.api.crateApiModelCatalogJson();
 
@@ -18,9 +20,100 @@ Future<String> modelCatalogJson() =>
 Future<String> sha256Hex({required List<int> data}) =>
     RustLib.instance.api.crateApiSha256Hex(data: data);
 
+/// True when this build contains the in-process ONNX ASR engine.
+Future<bool> asrAvailable() => RustLib.instance.api.crateApiAsrAvailable();
+
+/// Transcribe mono samples (Dictate mic chunks / decoded audio).
+/// `model_path`/`vocab_path` are absolute paths in the app files dir.
+Future<BridgeTranscript> transcribeSamples({
+  required String modelPath,
+  required String vocabPath,
+  required List<double> samples,
+  required int sampleRate,
+}) => RustLib.instance.api.crateApiTranscribeSamples(
+  modelPath: modelPath,
+  vocabPath: vocabPath,
+  samples: samples,
+  sampleRate: sampleRate,
+);
+
+/// Transcribe a WAV file (any rate/channels). Compressed audio/video
+/// goes through `extract_audio` first.
+Future<BridgeTranscript> transcribeWavFile({
+  required String modelPath,
+  required String vocabPath,
+  required String wavPath,
+}) => RustLib.instance.api.crateApiTranscribeWavFile(
+  modelPath: modelPath,
+  vocabPath: vocabPath,
+  wavPath: wavPath,
+);
+
+/// Locate FFmpeg for compressed-format extraction / burn-in.
+/// Returns the absolute path, or an empty string when none is found
+/// (the UI must say so honestly). `app_dir` is where a bundled build
+/// will live.
+Future<String> ffmpegPath({required String appDir}) =>
+    RustLib.instance.api.crateApiFfmpegPath(appDir: appDir);
+
+/// Extract the audio track of `input_path` (audio or video) to a
+/// 16 kHz mono WAV at `output_wav_path` using FFmpeg.
+Future<void> extractAudio({
+  required String ffmpeg,
+  required String inputPath,
+  required String outputWavPath,
+}) => RustLib.instance.api.crateApiExtractAudio(
+  ffmpeg: ffmpeg,
+  inputPath: inputPath,
+  outputWavPath: outputWavPath,
+);
+
+/// Burn the SRT at `srt_path` into `input_video`, writing
+/// `output_video`. Returns the video encoder that succeeded.
+Future<String> burnInSubtitles({
+  required String ffmpeg,
+  required String inputVideo,
+  required String srtPath,
+  required String outputVideo,
+}) => RustLib.instance.api.crateApiBurnInSubtitles(
+  ffmpeg: ffmpeg,
+  inputVideo: inputVideo,
+  srtPath: srtPath,
+  outputVideo: outputVideo,
+);
+
 /// Render subtitle cues as an SRT document (empty string = no usable cues).
 Future<String> makeSrt({required List<BridgeSrtCue> cues}) =>
     RustLib.instance.api.crateApiMakeSrt(cues: cues);
+
+/// Render subtitle cues as a WebVTT document (empty = no usable cues).
+Future<String> makeVtt({required List<BridgeSrtCue> cues}) =>
+    RustLib.instance.api.crateApiMakeVtt(cues: cues);
+
+/// One transcribed segment crossing the bridge.
+class BridgeSegment {
+  final PlatformInt64 startMs;
+  final PlatformInt64 endMs;
+  final String text;
+
+  const BridgeSegment({
+    required this.startMs,
+    required this.endMs,
+    required this.text,
+  });
+
+  @override
+  int get hashCode => startMs.hashCode ^ endMs.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSegment &&
+          runtimeType == other.runtimeType &&
+          startMs == other.startMs &&
+          endMs == other.endMs &&
+          text == other.text;
+}
 
 /// One subtitle cue crossing the bridge.
 class BridgeSrtCue {
@@ -45,4 +138,29 @@ class BridgeSrtCue {
           startMs == other.startMs &&
           endMs == other.endMs &&
           text == other.text;
+}
+
+/// A finished transcription crossing the bridge.
+class BridgeTranscript {
+  final List<BridgeSegment> segments;
+  final String text;
+  final PlatformInt64 durationMs;
+
+  const BridgeTranscript({
+    required this.segments,
+    required this.text,
+    required this.durationMs,
+  });
+
+  @override
+  int get hashCode => segments.hashCode ^ text.hashCode ^ durationMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTranscript &&
+          runtimeType == other.runtimeType &&
+          segments == other.segments &&
+          text == other.text &&
+          durationMs == other.durationMs;
 }

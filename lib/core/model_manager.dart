@@ -69,7 +69,10 @@ class ModelManager extends ChangeNotifier {
   /// the pack is not hosted yet.
   Future<bool> install(ModelPack pack) async {
     if (!pack.installable) {
-      _fail(pack, 'Model pack is not hosted yet (M2 hosting task).');
+      _fail(
+        pack,
+        'Model pack is not hosted yet — download opens when the models-v1 release is published.',
+      );
       return false;
     }
     if (stateOf(pack) == ModelState.downloading) return false;

@@ -29,14 +29,16 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **M1 skeleton (v0.1.0, unreleased).** The Flutter + Rust app shell
-builds for all four platforms in CI: home with the four tools (honest
-milestone placeholders — no fake AI output), a model manager with
-SHA-256-verified pack installs, and the Rust core linked in-process via
-flutter_rust_bridge. The M0 model spike is done: **freecoco fp16 is the
-sole ASR engine** (CER 1.50% on real human Burmese speech; Whisper
-dropped from v1). The fp16 pack is not hosted yet, so Dictate/Transcribe
-land in M2 once hosting + the ONNX engine are wired. Plan, spike report
+🚧 **M2 Dictate + Transcribe (v0.2.0, unreleased).** Dictate (mic,
+chunked pseudo-live) and Transcribe (audio/video file → text +
+SRT/VTT, subtitle burn-in where FFmpeg is available) run the freecoco
+fp16 ASR engine in-process (Rust + ONNX Runtime, VAD chunking ≤10 s),
+with local history and SHA-256-verified model packs. The model pack
+release (`models-v1`) is staged; until its assets are published the
+app honestly shows the packs as not hosted yet. Speak (M3) and
+Convert (M4) are still honest placeholders — no fake AI output.
+M0 spike: **freecoco fp16 is the sole ASR engine** (CER 1.50% on real
+human Burmese speech; Whisper dropped from v1). Plan, spike report
 and architecture: [docs/PLAN.md](docs/PLAN.md),
 [docs/M0-SPIKE.md](docs/M0-SPIKE.md),
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -49,7 +51,7 @@ flutter pub get
 flutter run
 ```
 
-## How it will work
+## How it works
 
 - Models are separate downloadable packs (SHA-256 verified). After download,
   every tool works fully offline.

@@ -1,0 +1,187 @@
+/// Shared Dictate/Transcribe widgets: the honest model-not-installed
+/// gate and transcript actions (copy / save to history / export).
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../core/asr_service.dart';
+import '../core/history_store.dart';
+import '../core/model_manager.dart';
+import 'models_screen.dart';
+
+/// Shown instead of the tool when the ASR model packs are missing.
+/// Routes to Models; download buttons there are disabled with an
+/// explanation until the models-v1 release is published.
+class ModelGatePanel extends StatelessWidget {
+  const ModelGatePanel({
+    super.key,
+    required this.asrService,
+    required this.modelManager,
+  });
+
+  final AsrService asrService;
+  final ModelManager modelManager;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.download_for_offline, size: 56),
+              const SizedBox(height: 16),
+              Text(
+                'Burmese speech model not installed',
+                style: theme.textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Dictate and Transcribe run the freecoco Burmese ASR '
+                'model on this device (39.4 MB download, then fully '
+                'offline). Download the model packs to continue — '
+                'Mm Speech never shows fake transcripts.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                icon: const Icon(Icons.download),
+                label: const Text('Open Models · မော်ဒယ်များ'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ModelsScreen(modelManager: modelManager),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String formatMs(int ms) {
+  final totalSeconds = ms ~/ 1000;
+  final m = totalSeconds ~/ 60;
+  final s = totalSeconds % 60;
+  return '$m:${s.toString().padLeft(2, '0')}';
+}
+
+/// Copy / save-to-history / export-file actions for a transcript.
+class TranscriptActions extends StatelessWidget {
+  const TranscriptActions({
+    super.key,
+    required this.text,
+    required this.onSaveHistory,
+    this.extraActions = const [],
+    this.showSave = true,
+  });
+
+  final String text;
+  final VoidCallback onSaveHistory;
+  final List<Widget> extraActions;
+  final bool showSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = text.trim().isNotEmpty;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        FilledButton.tonalIcon(
+          icon: const Icon(Icons.copy),
+          label: const Text('Copy · ကူးယူ'),
+          onPressed: enabled
+              ? () async {
+                  await Clipboard.setData(ClipboardData(text: text));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Copied to clipboard')),
+                    );
+                  }
+                }
+              : null,
+        ),
+        if (showSave)
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.save),
+            label: const Text('Save to history'),
+            onPressed: enabled ? onSaveHistory : null,
+          ),
+        ...extraActions,
+      ],
+    );
+  }
+}
+
+/// Save text content via the platform save dialog. Returns the path
+/// written, or null when the user cancelled.
+Future<String?> exportTextFile({
+  required String dialogTitle,
+  required String fileName,
+  required String content,
+  required List<String> extensions,
+}) async {
+  final path = await FilePicker.saveFile(
+    dialogTitle: dialogTitle,
+    fileName: fileName,
+    type: FileType.custom,
+    allowedExtensions: extensions,
+    bytes: Uint8List.fromList(utf8.encode(content)),
+  );
+  if (path == null) return null;
+  // On desktop saveFile only picks the path; write the bytes ourselves
+  // when the platform did not.
+  final file = File(path);
+  if (!await file.exists() || await file.length() == 0) {
+    await file.writeAsString(content, flush: true);
+  }
+  return path;
+}
+
+/// Timestamped segment list (subtitle preview / history detail).
+class SegmentList extends StatelessWidget {
+  const SegmentList({super.key, required this.segments});
+
+  final List<HistorySegment> segments;
+
+  @override
+  Widget build(BuildContext context) {
+    if (segments.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final seg in segments)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 92,
+                  child: Text(
+                    '${formatMs(seg.startMs)}–${formatMs(seg.endMs)}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                Expanded(child: Text(seg.text)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
