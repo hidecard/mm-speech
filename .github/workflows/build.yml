@@ -79,22 +79,22 @@ jobs:
           # libmm_speech_core.so died at dlopen on a real phone
           # (v0.3.0: RustLib.init failed, both engines dead).
           # Empty ORT_CXX_STDLIB stops ort-sys emitting the stdlib
-          # link lib; libc++ is static-linked below instead
-          # (Mm Cut v0.1.34 proven route — a staged shared STL from
-          # a different NDK than the ORT prebuilt also breaks).
+          # link lib; libc++ is static-linked instead (Mm Cut
+          # v0.1.34 proven route — a staged shared STL from a
+          # different NDK than the ORT prebuilt also breaks).
           ORT_CXX_STDLIB: ""
         run: |
           NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
           STL="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android"
           ls -la "$STL/libc++_static.a" "$STL/libc++abi.a"
-          UNWIND=""
-          [ -f "$STL/libunwind.a" ] && UNWIND="-C link-arg=$STL/libunwind.a"
-          # Whole-archive so every libc++ symbol the ORT prebuilt
-          # references (vtables included) is pulled in; exclude-libs
-          # keeps them unexported so they cannot interpose
-          # Flutter's own libc++. Target-specific rustflags so host
-          # build-script links never see Android archives.
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,--whole-archive -C link-arg=$STL/libc++_static.a -C link-arg=$STL/libc++abi.a $UNWIND -C link-arg=-Wl,--no-whole-archive -C link-arg=-Wl,--exclude-libs,libc++_static.a -C link-arg=-Wl,--exclude-libs,libc++abi.a"
+          # rust_core/build.rs whole-archive static-links libc++
+          # from this dir. Do NOT pass it via
+          # CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: cargokit
+          # sets CARGO_ENCODED_RUSTFLAGS, which cargo prefers over
+          # target rustflags, so the flags were silently dropped
+          # (CI 49863507430: NEEDED clean but 187 undefined __ndk1
+          # symbols). build.rs link-args cannot be overridden.
+          export MM_SPEECH_ANDROID_STL_DIR="$STL"
           flutter build apk --release --target-platform android-arm64
       - name: Verify Rust native lib + permissions inside APK
         run: |
@@ -106,6 +106,10 @@ jobs:
           "$AAPT" dump permissions "$APK" | tee /tmp/apk-permissions.txt
           grep -q 'android.permission.INTERNET' /tmp/apk-permissions.txt
           grep -q 'android.permission.RECORD_AUDIO' /tmp/apk-permissions.txt
+          # Package id must stay com.hidecard.mm_speech (matches
+          # Smith's installed v0.3.0, so updates install over it).
+          "$AAPT" dump badging "$APK" | grep "^package:" | tee /tmp/apk-package.txt
+          grep -q "name='com.hidecard.mm_speech'" /tmp/apk-package.txt
           # ORT is statically linked into libmm_speech_core.so; an APK
           # near the M1 size (7.6 MB) means the engine fell out.
           APK_BYTES=$(stat -c%s "$APK")
