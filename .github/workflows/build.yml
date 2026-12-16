@@ -1,0 +1,202 @@
+name: Build
+
+# M1 gate: analyze + test, then build all four platforms on every push
+# to main (Android APK, Windows, macOS, Linux) and verify the Rust
+# native library is inside the APK. Linux is pinned to ubuntu-24.04
+# (glibc) and Windows to windows-2022 — Mm Cut lessons.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: '3.35.7'
+
+jobs:
+  test:
+    name: Analyze & test (Flutter + Rust)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Bootstrap binary assets (icons, gradle wrapper)
+        run: python3 tool/bootstrap_binaries.py
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+      - name: Rust core format + clippy + test
+        working-directory: rust_core
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+  build-android:
+    name: Build Android APK
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - run: python3 tool/bootstrap_binaries.py
+      - run: flutter pub get --enforce-lockfile
+      - name: Build APK (arm64)
+        run: flutter build apk --release --target-platform android-arm64
+      - name: Verify Rust native lib + permissions inside APK
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          ls -lh "$APK"
+          unzip -l "$APK" | tee /tmp/apk-listing.txt
+          grep -E 'lib/arm64-v8a/libmm_speech_core\.so' /tmp/apk-listing.txt
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort | tail -1)
+          "$AAPT" dump permissions "$APK" | tee /tmp/apk-permissions.txt
+          grep -q 'android.permission.INTERNET' /tmp/apk-permissions.txt
+          grep -q 'android.permission.RECORD_AUDIO' /tmp/apk-permissions.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mm-speech-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  build-windows:
+    name: Build Windows
+    needs: test
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - run: python tool/bootstrap_binaries.py
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build windows --release
+      - name: Verify Rust DLL in bundle + zip
+        shell: pwsh
+        run: |
+          $dir = "build/windows/x64/runner/Release"
+          Get-ChildItem $dir
+          if (-not (Test-Path "$dir/mm_speech_core.dll")) { throw "mm_speech_core.dll missing from Windows bundle" }
+          Compress-Archive -Path "$dir/*" -DestinationPath mm-speech-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mm-speech-windows
+          path: mm-speech-windows.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  build-macos:
+    name: Build macOS
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - run: python3 tool/bootstrap_binaries.py
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build macos --release
+      - name: Verify Rust lib in app bundle + make DMG
+        run: |
+          APP=$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' | head -1)
+          echo "APP=$APP"
+          find "$APP" -name '*mm_speech_core*' | tee /tmp/macos-lib.txt
+          test -s /tmp/macos-lib.txt
+          hdiutil create -volname "Mm Speech" -srcfolder "$APP" -ov -format UDZO mm-speech-macos.dmg
+          ls -lh mm-speech-macos.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mm-speech-macos
+          path: mm-speech-macos.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+  build-linux:
+    name: Build Linux
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux desktop build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - run: python3 tool/bootstrap_binaries.py
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build linux --release
+      - name: Verify Rust lib in bundle + package DEB
+        run: |
+          BUNDLE=build/linux/x64/release/bundle
+          ls -la "$BUNDLE" "$BUNDLE/lib"
+          test -f "$BUNDLE/lib/libmm_speech_core.so"
+          mkdir -p pkg/DEBIAN pkg/opt/mm-speech pkg/usr/share/applications
+          cp -r "$BUNDLE"/. pkg/opt/mm-speech/
+          cat > pkg/DEBIAN/control <<'EOF'
+          Package: mm-speech
+          Version: 0.1.0
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Arkar Yan
+          Description: Mm Speech — offline Burmese language toolkit
+          EOF
+          cat > pkg/usr/share/applications/mm-speech.desktop <<'EOF'
+          [Desktop Entry]
+          Name=Mm Speech
+          Exec=/opt/mm-speech/mm_speech
+          Type=Application
+          Categories=Utility;
+          EOF
+          dpkg-deb --build pkg mm-speech-linux.deb
+          ls -lh mm-speech-linux.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mm-speech-linux
+          path: mm-speech-linux.deb
+          if-no-files-found: error
+          retention-days: 30
