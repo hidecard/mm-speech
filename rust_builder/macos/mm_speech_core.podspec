@@ -34,8 +34,8 @@ A new Flutter FFI plugin project.
     :script => 'sh "$PODS_TARGET_SRCROOT/../cargokit/build_pod.sh" ../../rust_core mm_speech_core',
     :execution_position => :before_compile,
     :input_files => ['${BUILT_PRODUCTS_DIR}/cargokit_phony'],
-    # Let XCode know that the static library referenced in -force_load below is
-    # created by this build step.
+    # Let XCode know that the static library referenced in OTHER_LDFLAGS below
+    # is created by this build step.
     :output_files => ["${BUILT_PRODUCTS_DIR}/libmm_speech_core.a"],
   }
   s.pod_target_xcconfig = {
@@ -47,6 +47,26 @@ A new Flutter FFI plugin project.
     'EXCLUDED_ARCHS[sdk=macosx*]' => 'x86_64',
     'ARCHS[sdk=macosx*]' => 'arm64',
     'VALID_ARCHS[sdk=macosx*]' => 'arm64',
-    'OTHER_LDFLAGS' => '-force_load ${BUILT_PRODUCTS_DIR}/libmm_speech_core.a -lc++',
+    # Normal archive linking, NOT -force_load: the Rust staticlib contains
+    # the ORT static archive members twice, and -force_load pulls both
+    # copies, failing the link with duplicate symbols. Nothing in the pod
+    # references the Rust entry points at link time (Dart looks them up by
+    # name at runtime), so -Wl,-u roots each FRB entry symbol; the linker
+    # then pulls each needed archive member (incl. ORT) exactly once.
+    'OTHER_LDFLAGS' => '${BUILT_PRODUCTS_DIR}/libmm_speech_core.a -lc++ ' \
+      '-Wl,-u,_frb_get_rust_content_hash ' \
+      '-Wl,-u,_frb_pde_ffi_dispatcher_primary ' \
+      '-Wl,-u,_frb_pde_ffi_dispatcher_sync ' \
+      '-Wl,-u,_frb_dart_fn_deliver_output ' \
+      '-Wl,-u,_frb_init_frb_dart_api_dl ' \
+      '-Wl,-u,_frb_create_shutdown_callback ' \
+      '-Wl,-u,_frb_free_wire_sync_rust2dart_dco ' \
+      '-Wl,-u,_frb_free_wire_sync_rust2dart_sse ' \
+      '-Wl,-u,_frb_dart_opaque_dart2rust_encode ' \
+      '-Wl,-u,_frb_dart_opaque_rust2dart_decode ' \
+      '-Wl,-u,_frb_dart_opaque_drop_thread_box_persistent_handle ' \
+      '-Wl,-u,_frb_rust_vec_u8_new ' \
+      '-Wl,-u,_frb_rust_vec_u8_resize ' \
+      '-Wl,-u,_frb_rust_vec_u8_free',
   }
 end
