@@ -44,12 +44,16 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Models are downloaded by the app, never committed
+# Models are downloaded by the app, never committed. The one
+# exception is the published remote model catalog (metadata only,
+# no model bytes): models/catalog.json is fetched by the app from
+# GitHub raw (docs/MODEL-UPDATES.md section 5).
 *.onnx
 *.bin
 *.pt
 *.nara
-/models/
+/models/*
+!/models/catalog.json
 
 # Generated binary assets (tool/bootstrap_binaries.py; UTF-8 push route)
 android/app/src/main/res/mipmap-*/ic_launcher.png

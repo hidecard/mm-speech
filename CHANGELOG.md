@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.11.0 (test build, Whisper-small quality pack + model updates)
+
+- **Whisper-small int8 quality pack** for other-language Transcribe
+  and Batch: Base/Small picker (persisted), shared `whisper-vocab`,
+  249,077,005 B new download (250,113,589 B with vocab), pinned HF
+  revision, SHA-256 verified. Expected higher accuracy than base is
+  **not yet measured**, and phone speed/memory for the 250 MB pack
+  are **unverified** — the UI says so. Never used for Burmese.
+- **Remote model catalog**: `models/catalog.json` (schema 1,
+  catalog v2) fetched from GitHub on opening Models (opt-out toggle
+  persisted, manual "Check for model updates" always available),
+  validated (schema, monotonic catalog version with downgrade
+  rejection, GitHub/Hugging Face host allowlist, 64-hex SHA-256,
+  positive size), cached for offline use, merged over the bundled
+  catalog with honest provenance. Packs never download by
+  themselves.
+- **Model updates**: installed-manifest sidecar with legacy
+  migration, Update/Repair/New/Needs-newer-app badges, size-delta
+  copy, and a backup-rename swap so the old pack keeps working
+  until the new file verifies. Unknown-engine or
+  `minAppVersion`-gated packs are shown as needing a newer app and
+  are not installable.
+- **Streaming SHA-256** verification: packs are hashed in chunks
+  from disk instead of being loaded whole into memory.
+- **Licence correction** (verified 2026-12-17,
+  docs/MODEL-UPDATES.md): Whisper weights are Apache-2.0 per the
+  OpenAI model cards, not MIT as previously labelled; the
+  whisper-base ONNX export card is also Apache-2.0, while the
+  whisper-small export repo states no licence of its own. Catalog,
+  README and THIRD_PARTY_NOTICES now state this exactly.
+- Nara voice URLs pinned to the verified upstream revision
+  `3bb67349…` instead of the mutable `main` branch (same bytes and
+  hashes).
+
 ## 0.10.0 (test build, Batch Processing + Audio Tools)
 
 - **Batch Transcription** workspace: queue many audio/video files,

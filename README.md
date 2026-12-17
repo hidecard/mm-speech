@@ -14,7 +14,7 @@ and your audio and text never leave your phone or computer.
 | Tool | What it does |
 | --- | --- |
 | **Dictate** | Speak Burmese → text |
-| **Transcribe** | Audio or video file → text + SRT/VTT subtitles; Myanmar uses freecoco, English/Chinese/Japanese/Korean/Thai can use Whisper-base and translate into Myanmar, with optional subtitle burn-in |
+| **Transcribe** | Audio or video file → text + SRT/VTT subtitles; Myanmar uses freecoco, English/Chinese/Japanese/Korean/Thai can use Whisper base/small and translate into Myanmar, with optional subtitle burn-in |
 | **Speak** | Burmese text → natural AI voice, WAV export |
 | **Convert** | Zawgyi ⇄ Unicode conversion and text cleanup |
 
@@ -30,7 +30,7 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **v0.10.0 test build (Batch Processing + Audio Tools).** Batch transcription queue with per-file status/cancel/retry + TXT/SRT export; Audio Tools trim/merge/split/waveform/volume/speed/silence/normalize/convert via FFmpeg with honest encoder availability. Previous: v0.9.1 Advanced TTS + Long Text. Voice preview/favorite/recent, volume/pause/pitch (DSP), long-text segmentation with segment regenerate, TTS projects, MP3 export via FFmpeg where available. Previous: v0.9.0 Live Dictation + Custom Dictionary. Pseudo-live dictation with pause/resume, timer, level meter, voice-command + auto punctuation and dictionary corrections. Previous: v0.8.0 Subtitle Studio. Segment editor with
+🚧 **v0.11.0 test build (Whisper-small quality pack + model updates).** Optional Whisper-small int8 pack (250.1 MB with shared vocab; accuracy gain and phone speed/memory not yet measured) with a Base/Small picker in Transcribe and Batch; remote model catalog (`models/catalog.json`) with validation, offline cache, opt-out, update/repair badges and a manifest sidecar; streaming SHA-256 verification; Whisper licence labels corrected to the verified Apache-2.0 cards (small export repo states no licence). Previous: v0.10.0 Batch Processing + Audio Tools. Previous: v0.9.1 Advanced TTS + Long Text. Voice preview/favorite/recent, volume/pause/pitch (DSP), long-text segmentation with segment regenerate, TTS projects, MP3 export via FFmpeg where available. Previous: v0.9.0 Live Dictation + Custom Dictionary. Pseudo-live dictation with pause/resume, timer, level meter, voice-command + auto punctuation and dictionary corrections. Previous: v0.8.0 Subtitle Studio. Segment editor with
 timeline, dual Original/Myanmar editing, style presets, ASS export
 and styled burn-in with progress/cancel; video preview on
 Android/macOS, style preview on Windows/Linux. Previous: v0.7.0
@@ -74,11 +74,17 @@ flutter run
 ## How it works
 
 - Models are separate downloadable packs (SHA-256 verified). After download,
-  every tool works fully offline.
+  every tool works fully offline. The model list can update from
+  `models/catalog.json` in this repo (validated, cached, opt-out in
+  Models); packs themselves never download without a tap.
 - Speech recognition: freococo `myanmar_asr` (ONNX, Apache-2.0) for
   Burmese, chosen by the M0 spike over Burmese fine-tuned Whisper;
-  Whisper-base int8 (MIT weights, Apache-2.0 ONNX export, 77.9 MB) for
-  English/Chinese/Japanese/Korean/Thai.
+  Whisper int8 for English/Chinese/Japanese/Korean/Thai: base
+  (77.9 MB) or the optional small quality pack (250.1 MB with the
+  shared vocab; not yet measured on a phone). Weights Apache-2.0
+  per the OpenAI cards; the base ONNX export card is Apache-2.0,
+  the small export repo states no licence of its own (see
+  THIRD_PARTY_NOTICES.md).
 - Myanmar translation: SMaLL-100 ONNX (MIT, 614.9 MB), direct
   source-language → Myanmar, gist-level and fully on-device. See
   [docs/OTHER-LANGUAGE.md](docs/OTHER-LANGUAGE.md).
