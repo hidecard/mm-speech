@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.10.0 (test build, Batch Processing + Audio Tools)
+
+- **Batch Transcription** workspace: queue many audio/video files,
+  sequential on-device transcription (Myanmar freecoco or Whisper
+  other-language), per-file status/progress, cancel (before next
+  stage/file — a running native transcription cannot be
+  interrupted), retry failed, export TXT/SRT per file, save to
+  History.
+- **Audio Tools** workspace: trim (start/end), merge (concat 2+),
+  split by time into parts, waveform peaks display, volume (dB),
+  speed 0.25–4x (atempo chain), silence removal, loudnorm
+  normalize, convert WAV/MP3/FLAC/OGG/M4A via bundled/system
+  FFmpeg. Encoder availability is probed from the real binary and
+  missing encoders are labelled in the UI (e.g. MP3 absent on the
+  minimal Android FFmpeg) instead of failing silently.
+
 ## 0.9.1 (test build, Advanced TTS + Long Text)
 
 - **Voice preview** per installed voice, **favorite** (star) and

@@ -30,7 +30,7 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **v0.9.1 test build (Advanced TTS + Long Text).** Voice preview/favorite/recent, volume/pause/pitch (DSP), long-text segmentation with segment regenerate, TTS projects, MP3 export via FFmpeg where available. Previous: v0.9.0 Live Dictation + Custom Dictionary. Pseudo-live dictation with pause/resume, timer, level meter, voice-command + auto punctuation and dictionary corrections. Previous: v0.8.0 Subtitle Studio. Segment editor with
+🚧 **v0.10.0 test build (Batch Processing + Audio Tools).** Batch transcription queue with per-file status/cancel/retry + TXT/SRT export; Audio Tools trim/merge/split/waveform/volume/speed/silence/normalize/convert via FFmpeg with honest encoder availability. Previous: v0.9.1 Advanced TTS + Long Text. Voice preview/favorite/recent, volume/pause/pitch (DSP), long-text segmentation with segment regenerate, TTS projects, MP3 export via FFmpeg where available. Previous: v0.9.0 Live Dictation + Custom Dictionary. Pseudo-live dictation with pause/resume, timer, level meter, voice-command + auto punctuation and dictionary corrections. Previous: v0.8.0 Subtitle Studio. Segment editor with
 timeline, dual Original/Myanmar editing, style presets, ASS export
 and styled burn-in with progress/cancel; video preview on
 Android/macOS, style preview on Windows/Linux. Previous: v0.7.0
