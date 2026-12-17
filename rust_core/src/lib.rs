@@ -15,6 +15,8 @@ pub mod ffmpeg;
 pub mod g2p;
 mod g2p_data;
 pub mod nara;
+#[cfg(feature = "asr-ort")]
+pub mod ort_env;
 pub mod sha256;
 pub mod srt;
 pub mod tts;

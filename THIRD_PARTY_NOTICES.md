@@ -18,7 +18,7 @@ downloads or bundles keep their own licences:
 | audioplayers 6.7.1 | Speak playback | MIT |
 | zip crate 2.x | .nara voice-package reading | MIT |
 | MyanmarTTS (StableTTS + Vocos) | Experimental future voice engine | CC0 1.0 weights, MIT code/vocoder |
-| Rabbit Converter / myanmar-tools | Zawgyi ⇄ Unicode conversion (M4) | Verify exact port licence before shipping |
+| Rabbit Converter (Rabbit-Node) | Zawgyi ⇄ Unicode conversion rules, ported to Dart in `lib/core/zawgyi_rules.dart` (rule order preserved) | MIT — Copyright (c) 2015 Rabbit-Converter, https://github.com/Rabbit-Converter/Rabbit-Node |
 
 Whisper was dropped from Mm Speech v1 by the M0 spike (it remains in
 Mm Cut). No model is bundled in this repository; models are downloaded

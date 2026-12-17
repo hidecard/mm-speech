@@ -74,23 +74,11 @@ mod imp {
         durations_i64_to_f32, expand_frames, parse_voice_json, style_for_length, tokenize_phonemes,
         VoiceMeta,
     };
+    use crate::ort_env::environment;
     use crate::wav::encode_wav16;
     use std::io::Read;
     use std::path::{Path, PathBuf};
     use std::sync::{Mutex, OnceLock};
-
-    fn environment() -> Result<&'static ort::environment::Environment, String> {
-        static ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
-        ENV.get_or_init(|| {
-            ort::init()
-                .with_name("mm-speech-tts")
-                .with_telemetry(false)
-                .build()
-                .map_err(|e| format!("ONNX Runtime init failed: {e}"))
-        })
-        .as_ref()
-        .map_err(|e| e.clone())
-    }
 
     /// Cached encoder+decoder sessions keyed by package path — loading
     /// a 173 MB voice per sentence chunk would dominate synthesis.

@@ -125,4 +125,40 @@ void main() {
       tapText: 'Transcribe',
     );
   });
+  testWidgets('golden convert phone light', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'convert_phone_light',
+      const Size(390, 844),
+      Brightness.light,
+      tapText: 'Convert',
+    );
+  });
+  testWidgets('golden convert phone dark', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'convert_phone_dark',
+      const Size(360, 800),
+      Brightness.dark,
+      tapText: 'Convert',
+    );
+  });
+  testWidgets('golden convert desktop light', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'convert_desktop_light',
+      const Size(1280, 800),
+      Brightness.light,
+      tapText: 'Convert',
+    );
+  });
+  testWidgets('golden convert desktop dark', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'convert_desktop_dark',
+      const Size(1280, 800),
+      Brightness.dark,
+      tapText: 'Convert',
+    );
+  });
 }

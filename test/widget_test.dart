@@ -38,8 +38,7 @@ void main() {
     for (final title in ['Dictate', 'Transcribe', 'Speak', 'Convert']) {
       expect(find.text(title), findsOneWidget);
     }
-    expect(find.text('Ready · အသင့်ဖြစ်'), findsNWidgets(3));
-    expect(find.text('Coming in M4'), findsOneWidget);
+    expect(find.text('Ready · အသင့်ဖြစ်'), findsNWidgets(4));
     expect(find.text('Models'), findsWidgets);
 
     // Dictate is real in M2 but the model is not installed in the

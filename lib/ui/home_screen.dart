@@ -5,6 +5,7 @@ import '../core/history_store.dart';
 import '../core/model_manager.dart';
 import '../core/tts_service.dart';
 import '../core/rust_bridge.dart';
+import 'convert_screen.dart';
 import 'dictate_screen.dart';
 import 'history_screen.dart';
 import 'models_screen.dart';
@@ -57,7 +58,7 @@ const List<ToolInfo> tools = [
     titleMy: 'Zawgyi ⇄ Unicode',
     description: 'Convert Burmese text encoding and clean it up.',
     icon: Icons.swap_horiz,
-    milestone: 'M4',
+    milestone: null,
   ),
 ];
 
@@ -95,6 +96,8 @@ class HomeScreen extends StatelessWidget {
           modelManager: modelManager,
           historyStore: historyStore,
         );
+      case 'Convert':
+        return ConvertScreen(historyStore: historyStore);
       default:
         return ToolScreen(tool: tool, modelManager: modelManager);
     }

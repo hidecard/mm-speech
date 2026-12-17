@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0 (test build, M4 Convert + polish)
+
+- **Convert is live**: Zawgyi ⇄ Unicode both ways (Rabbit Converter
+  rules ported to Dart, MIT — see THIRD_PARTY_NOTICES.md), encoding
+  auto-detection with an honest "Not sure" for ambiguous text,
+  mixed-encoding normalization, spacing cleanup, swap/copy/paste,
+  TXT export and History (kind `convert`). No model download needed.
+- **Fix (found on a real phone, v0.3.1)**: after Speak worked,
+  Dictate failed with "ONNX Runtime init failed: only one
+  environment is allowed per process" — ASR and TTS each created
+  their own ORT environment. Both engines now share one
+  process-wide environment (`rust_core/src/ort_env.rs`), so Speak
+  then Dictate in the same session both run.
+- Polish: all screens checked phone + desktop, light + dark
+  (goldens); Convert card on Home is Ready.
+
 ## 0.3.1 (test build, phone fixes)
 
 - **Fix (found on a real phone, v0.3.0)**: Models screen died with

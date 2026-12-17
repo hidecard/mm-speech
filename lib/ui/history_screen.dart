@@ -63,6 +63,8 @@ class HistoryScreen extends StatelessWidget {
                           ? Icons.mic
                           : entry.kind == 'speak'
                           ? Icons.record_voice_over
+                          : entry.kind == 'convert'
+                          ? Icons.swap_horiz
                           : Icons.subtitles,
                     ),
                     title: Text(
@@ -151,6 +153,7 @@ class _HistoryDetailScreen extends StatelessWidget {
         title: Text(switch (entry.kind) {
           'dictate' => 'Dictation',
           'speak' => 'Speak',
+          'convert' => 'Convert',
           _ => 'Transcription',
         }),
         actions: [

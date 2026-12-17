@@ -47,23 +47,10 @@ mod imp {
 mod imp {
     use super::{Transcript, SAMPLE_RATE};
     use crate::asr::{self, Segment, VadConfig, Vocab};
+    use crate::ort_env::environment;
     use crate::wav;
     use std::path::Path;
     use std::sync::{Mutex, OnceLock};
-
-    /// Process-wide ORT environment (init once, telemetry off).
-    fn environment() -> Result<&'static ort::environment::Environment, String> {
-        static ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
-        ENV.get_or_init(|| {
-            ort::init()
-                .with_name("mm-speech-asr")
-                .with_telemetry(false)
-                .build()
-                .map_err(|e| format!("ONNX Runtime init failed: {e}"))
-        })
-        .as_ref()
-        .map_err(|e| e.clone())
-    }
 
     /// Cached session keyed by model path — model load is ~1 s, dictation
     /// chunks must not pay it per chunk. `Session::run` needs `&mut`, so
