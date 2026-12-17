@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn version_is_crate_version() {
-        assert_eq!(core_version(), "0.6.1");
+        assert_eq!(core_version(), "0.7.0");
     }
 
     #[test]
