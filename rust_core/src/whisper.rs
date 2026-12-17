@@ -1,11 +1,14 @@
-//! Whisper-base multilingual ASR for other-language uploads
+//! Whisper base/small multilingual ASR for other-language uploads
 //! (English/Chinese/Japanese/Korean/Thai + auto-detect), ONNX
 //! Runtime in-process behind the `asr-ort` feature — same shared
 //! environment as freecoco/Nara (see `ort_env.rs`).
 //!
-//! Model: OpenAI Whisper base (MIT weights), int8 ONNX export by
+//! Model: OpenAI Whisper base/small (Apache-2.0 weights card), int8 ONNX export by
 //! onnx-community (Apache-2.0 repo), pinned revision in catalog.rs.
-//! Encoder 23.2 MB + merged decoder 53.7 MB + vocab.json 1.0 MB.
+//! Base: encoder 23.2 MB + merged decoder 53.7 MB + vocab.json
+//! 1.0 MB. Small (v0.11.0 quality pack): encoder 92.3 MB + decoder
+//! 156.8 MB, same shared vocab; the decoder shape (layers/heads) is
+//! derived from the loaded model, never assumed to be base.
 //! Burmese stays on freecoco (Whisper Burmese failed the M0 spike);
 //! this engine is only for other languages, whose transcripts can
 //! then be translated to Myanmar by `mt.rs` (SMaLL-100).
@@ -358,6 +361,43 @@ pub fn whisper_available() -> bool {
     cfg!(feature = "asr-ort")
 }
 
+/// Decoder shape (layers, heads, head_dim) derived from a Whisper
+/// decoder's input names and the shape of
+/// `past_key_values.0.decoder.key` (`[batch, heads, seq, head_dim]`,
+/// dynamic dims are -1). Base is 6 layers / 8 heads / 64, small is
+/// 12 / 12 / 64; deriving it keeps one engine path for both sizes.
+/// When the KV shape leaves heads/head_dim dynamic, the known
+/// layer-count table is the fallback; anything else is `None` and
+/// the caller fails honestly instead of guessing.
+pub fn decoder_shape_from_inputs(
+    input_names: &[String],
+    kv_shape: Option<&[i64]>,
+) -> Option<(usize, usize, usize)> {
+    let mut layers = 0usize;
+    for name in input_names {
+        if let Some(rest) = name.strip_prefix("past_key_values.") {
+            if let Some((layer, _)) = rest.split_once('.') {
+                if let Ok(layer) = layer.parse::<usize>() {
+                    layers = layers.max(layer + 1);
+                }
+            }
+        }
+    }
+    if layers == 0 {
+        return None;
+    }
+    if let Some(shape) = kv_shape {
+        if shape.len() == 4 && shape[1] > 0 && shape[3] > 0 {
+            return Some((layers, shape[1] as usize, shape[3] as usize));
+        }
+    }
+    match layers {
+        6 => Some((6, 8, 64)),    // whisper-base
+        12 => Some((12, 12, 64)), // whisper-small
+        _ => None,
+    }
+}
+
 #[cfg(not(feature = "asr-ort"))]
 mod imp {
     use super::WhisperTranscript;
@@ -388,10 +428,14 @@ mod imp {
     use std::path::Path;
     use std::sync::{Mutex, OnceLock};
 
-    /// Whisper-base decoder shape: 6 layers, 8 heads, head_dim 64.
-    const LAYERS: usize = 6;
-    const HEADS: usize = 8;
-    const HEAD_DIM: usize = 64;
+    /// Decoder shape derived from the loaded model (base 6/8/64,
+    /// small 12/12/64) — see `decoder_shape_from_inputs`.
+    #[derive(Clone, Copy)]
+    struct DecoderShape {
+        layers: usize,
+        heads: usize,
+        head_dim: usize,
+    }
     /// Greedy decode cap per window (30 s of speech is far below this;
     /// the cap only stops hallucination loops on music/noise).
     const MAX_TOKENS: usize = 224;
@@ -401,6 +445,35 @@ mod imp {
         decoder_path: String,
         encoder: ort::session::Session,
         decoder: ort::session::Session,
+        shape: DecoderShape,
+    }
+
+    fn derive_shape(decoder: &ort::session::Session) -> Result<DecoderShape, String> {
+        let names: Vec<String> = decoder
+            .inputs()
+            .iter()
+            .map(|i| i.name().to_owned())
+            .collect();
+        let kv_shape: Option<Vec<i64>> = decoder
+            .inputs()
+            .iter()
+            .find(|i| i.name() == "past_key_values.0.decoder.key")
+            .and_then(|i| match i.dtype() {
+                ort::value::ValueType::Tensor { shape, .. } => {
+                    Some(shape.iter().copied().collect())
+                }
+                _ => None,
+            });
+        let (layers, heads, head_dim) =
+            super::decoder_shape_from_inputs(&names, kv_shape.as_deref()).ok_or_else(|| {
+                "cannot derive Whisper decoder shape (layers/heads) from                  the model inputs; this pack is not a supported Whisper                  base/small export"
+                    .to_string()
+            })?;
+        Ok(DecoderShape {
+            layers,
+            heads,
+            head_dim,
+        })
     }
 
     fn slot() -> &'static Mutex<Option<Cached>> {
@@ -435,6 +508,7 @@ mod imp {
     /// Returns (logits, decoder KV, encoder KV present).
     fn decode_step(
         decoder: &mut ort::session::Session,
+        shape: DecoderShape,
         input_ids: &[i64],
         hidden: &ort::value::DynValue,
         past_decoder: Option<&[ort::value::DynValue]>,
@@ -465,10 +539,10 @@ mod imp {
         // Owned empty tensors for the first step; views afterwards.
         let mut empties: Vec<ort::value::DynValue> = Vec::new();
         if past_decoder.is_none() {
-            for _ in 0..LAYERS * 4 {
+            for _ in 0..shape.layers * 4 {
                 empties.push(
                     ort::value::Tensor::from_array((
-                        [1usize, HEADS, 0, HEAD_DIM],
+                        [1usize, shape.heads, 0, shape.head_dim],
                         Vec::<f32>::new().into_boxed_slice(),
                     ))
                     .map_err(|e| format!("tensor creation failed: {e}"))?
@@ -478,7 +552,7 @@ mod imp {
         }
         let mut dec_idx = 0;
         let mut enc_idx = 0;
-        for layer in 0..LAYERS {
+        for layer in 0..shape.layers {
             for kind in ["decoder", "encoder"] {
                 for kv in ["key", "value"] {
                     let name = format!("past_key_values.{layer}.{kind}.{kv}");
@@ -521,9 +595,9 @@ mod imp {
             }
             data[data.len() - vocab..].to_vec()
         };
-        let mut decoder_kv = Vec::with_capacity(LAYERS * 2);
-        let mut encoder_kv = Vec::with_capacity(LAYERS * 2);
-        for layer in 0..LAYERS {
+        let mut decoder_kv = Vec::with_capacity(shape.layers * 2);
+        let mut encoder_kv = Vec::with_capacity(shape.layers * 2);
+        for layer in 0..shape.layers {
             for kind in ["decoder", "encoder"] {
                 for kv in ["key", "value"] {
                     let name = format!("present.{layer}.{kind}.{kv}");
@@ -569,8 +643,14 @@ mod imp {
         let lang = match forced_language {
             Some(t) => t,
             None => {
-                let (logits, _, _) =
-                    decode_step(&mut cached.decoder, &[TOKEN_SOT], &hidden, None, None)?;
+                let (logits, _, _) = decode_step(
+                    &mut cached.decoder,
+                    cached.shape,
+                    &[TOKEN_SOT],
+                    &hidden,
+                    None,
+                    None,
+                )?;
                 (LANG_TOKEN_MIN..=LANG_TOKEN_MAX)
                     .max_by(|&a, &b| {
                         logits[a as usize]
@@ -581,8 +661,14 @@ mod imp {
             }
         };
         let prompt = [TOKEN_SOT, lang, TOKEN_TRANSCRIBE, TOKEN_NO_TIMESTAMPS];
-        let (mut logits, mut decoder_kv, frozen_encoder) =
-            decode_step(&mut cached.decoder, &prompt, &hidden, None, None)?;
+        let (mut logits, mut decoder_kv, frozen_encoder) = decode_step(
+            &mut cached.decoder,
+            cached.shape,
+            &prompt,
+            &hidden,
+            None,
+            None,
+        )?;
         let mut generated: Vec<i64> = Vec::new();
         for step in 0..MAX_TOKENS {
             let next = greedy_next(&logits, step == 0);
@@ -592,6 +678,7 @@ mod imp {
             generated.push(next);
             let (new_logits, new_decoder_kv, _placeholder_encoder) = decode_step(
                 &mut cached.decoder,
+                cached.shape,
                 &[next],
                 &hidden,
                 Some(&decoder_kv),
@@ -642,11 +729,15 @@ mod imp {
             .map(|c| c.encoder_path != encoder_path || c.decoder_path != decoder_path)
             .unwrap_or(true);
         if needs_load {
+            let encoder = load_session(encoder_path, "Whisper encoder")?;
+            let decoder = load_session(decoder_path, "Whisper decoder")?;
+            let shape = derive_shape(&decoder)?;
             *guard = Some(Cached {
                 encoder_path: encoder_path.to_string(),
                 decoder_path: decoder_path.to_string(),
-                encoder: load_session(encoder_path, "Whisper encoder")?,
-                decoder: load_session(decoder_path, "Whisper decoder")?,
+                encoder,
+                decoder,
+                shape,
             });
         }
         let cached = guard.as_mut().expect("sessions just loaded");
@@ -720,6 +811,39 @@ pub fn transcribe_wav_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decoder_shape_derives_base_and_small() {
+        let names = |layers: usize| {
+            let mut v = vec!["input_ids".to_string()];
+            for layer in 0..layers {
+                for kind in ["decoder", "encoder"] {
+                    for kv in ["key", "value"] {
+                        v.push(format!("past_key_values.{layer}.{kind}.{kv}"));
+                    }
+                }
+            }
+            v
+        };
+        // Static heads/head_dim in the KV shape win.
+        assert_eq!(
+            decoder_shape_from_inputs(&names(6), Some(&[-1, 8, -1, 64])),
+            Some((6, 8, 64))
+        );
+        assert_eq!(
+            decoder_shape_from_inputs(&names(12), Some(&[-1, 12, -1, 64])),
+            Some((12, 12, 64))
+        );
+        // Fully dynamic KV shape falls back to the known table.
+        assert_eq!(
+            decoder_shape_from_inputs(&names(12), Some(&[-1, -1, -1, -1])),
+            Some((12, 12, 64))
+        );
+        assert_eq!(decoder_shape_from_inputs(&names(6), None), Some((6, 8, 64)));
+        // Unknown sizes are not guessed.
+        assert_eq!(decoder_shape_from_inputs(&names(24), None), None);
+        assert_eq!(decoder_shape_from_inputs(&[], None), None);
+    }
 
     #[test]
     fn language_tokens_match_generation_config() {

@@ -469,8 +469,8 @@ mod imp {
     const LAYERS: usize = 3;
     const HEADS: usize = 16;
     const HEAD_DIM: usize = 64;
-    const BEAM: usize = 4;
-    const MAX_TOKENS: usize = 128;
+    const BEAM: usize = 5;
+    const MAX_TOKENS: usize = 256;
 
     struct Cached {
         encoder_path: String,
@@ -677,11 +677,13 @@ mod imp {
                     });
                 }
             }
-            // Length-normalised ranking (alpha 0.6, as prototyped).
+            // Prune by raw score during search; length-normalising
+            // every step biases toward long, drifting hypotheses.
+            // Length norm (alpha 0.6) is applied once at the end.
             candidates.sort_by(|a, b| {
-                let sa = a.score / (a.out.len().max(1) as f64).powf(0.6);
-                let sb = b.score / (b.out.len().max(1) as f64).powf(0.6);
-                sb.partial_cmp(&sa).unwrap_or(std::cmp::Ordering::Equal)
+                b.score
+                    .partial_cmp(&a.score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
             });
             candidates.truncate(BEAM);
             beams = candidates;
@@ -689,7 +691,14 @@ mod imp {
                 break;
             }
         }
-        let best = beams.into_iter().next().expect("at least one beam");
+        let best = beams
+            .into_iter()
+            .max_by(|a, b| {
+                let sa = a.score / (a.out.len().max(1) as f64).powf(0.6);
+                let sb = b.score / (b.out.len().max(1) as f64).powf(0.6);
+                sa.partial_cmp(&sb).unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .expect("at least one beam");
         Ok(cached.tokenizer.decode(&best.out))
     }
 
