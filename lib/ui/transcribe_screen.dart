@@ -1,6 +1,6 @@
 /// Transcribe: audio/video file → text + SRT/VTT subtitles, optional
 /// subtitle burn-in for video. Myanmar audio runs freecoco; other
-/// languages (en/zh/ja/ko/th/auto) run Whisper-base and can then be
+/// languages (en/zh/ja/ko/th/auto) run Whisper base/small and can then be
 /// translated into Myanmar with SMaLL-100 (gist-level, labelled).
 /// WAV decodes natively in the Rust core; compressed formats extract
 /// through FFmpeg when one is available.
@@ -41,6 +41,7 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
   final TextEditingController _textController = TextEditingController();
   final TextEditingController _myanmarController = TextEditingController();
   String _language = 'my';
+  WhisperModel _whisperModel = WhisperModel.base;
   String? _filePath;
   String? _ffmpeg;
   bool _busy = false;
@@ -62,6 +63,9 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
     widget.modelManager.addListener(_onModelsChanged);
     widget.asrService.ffmpegPath().then((path) {
       if (mounted) setState(() => _ffmpeg = path);
+    });
+    widget.asrService.loadWhisperModel().then((model) {
+      if (mounted) setState(() => _whisperModel = model);
     });
   }
 
@@ -109,7 +113,11 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
       final AsrResult result;
       Future<AsrResult> runEngine(String wavPath) => _language == 'my'
           ? widget.asrService.transcribeWavFile(wavPath)
-          : widget.asrService.transcribeWhisperWavFile(wavPath, _language);
+          : widget.asrService.transcribeWhisperWavFile(
+              wavPath,
+              _language,
+              model: _whisperModel,
+            );
       if (isWavPath(path)) {
         setState(() => _status = 'Transcribing (offline, on-device)…');
         result = await runEngine(path);
@@ -336,7 +344,7 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
     final isMyanmar = _language == 'my';
     final engineReady = isMyanmar
         ? widget.asrService.modelInstalled
-        : widget.asrService.whisperInstalled;
+        : widget.asrService.whisperInstalledFor(_whisperModel);
     return Scaffold(
       appBar: AppBar(title: const Text('Transcribe · စာနှင့် subtitle ထုတ်')),
       body: SafeArea(
@@ -362,6 +370,17 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
                   ),
               ],
             ),
+            if (!isMyanmar) ...[
+              const SizedBox(height: 16),
+              WhisperModelPicker(
+                value: _whisperModel,
+                enabled: !_busy,
+                onChanged: (model) {
+                  setState(() => _whisperModel = model);
+                  widget.asrService.saveWhisperModel(model);
+                },
+              ),
+            ],
             const SizedBox(height: 16),
             if (!engineReady && isMyanmar)
               ModelGatePanel(
@@ -373,10 +392,10 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
                 title: 'Other-language model not installed',
                 body:
                     'English/Chinese/Japanese/Korean/Thai transcription '
-                    'runs Whisper-base on this device '
-                    '(${(widget.asrService.whisperTotalSizeBytes / (1000 * 1000)).toStringAsFixed(1)} MB '
-                    'download, then fully offline).',
-                packs: widget.asrService.whisperPacks,
+                    'runs Whisper ${_whisperModel.label} on this device '
+                    '(${(widget.asrService.whisperMissingSizeBytesFor(_whisperModel) / (1000 * 1000)).toStringAsFixed(1)} MB '
+                    'still to download, then fully offline).',
+                packs: widget.asrService.whisperPacksFor(_whisperModel),
                 modelManager: widget.modelManager,
               )
             else ...[

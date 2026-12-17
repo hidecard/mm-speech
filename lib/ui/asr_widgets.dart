@@ -73,6 +73,56 @@ class ModelGatePanel extends StatelessWidget {
   }
 }
 
+/// Whisper Base/Small picker for other-language transcription.
+/// Honest size/quality copy: small is expected to be better but is
+/// not measured in Mm Speech yet, and phone speed/memory for the
+/// 250 MB pack are unverified. Not used for Burmese.
+class WhisperModelPicker extends StatelessWidget {
+  const WhisperModelPicker({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  final WhisperModel value;
+  final ValueChanged<WhisperModel> onChanged;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Whisper model · မော်ဒယ်အရွယ်အစား',
+          style: theme.textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final model in WhisperModel.values)
+              ChoiceChip(
+                label: Text('Whisper ${model.label}'),
+                selected: value == model,
+                onSelected: enabled ? (_) => onChanged(model) : null,
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(value.note, style: theme.textTheme.bodySmall),
+        Text(
+          'Other languages only — Burmese always uses freecoco.',
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
 /// Download rows for a set of model packs (Whisper / SMaLL-100
 /// gates): name, size, state, install/cancel/delete. Listens to the
 /// manager so progress updates live.
@@ -115,6 +165,18 @@ class PackDownloadList extends StatelessWidget {
                 ),
               ),
               switch (state) {
+                ModelState.installed
+                    when modelManager.updateAvailable(pack) ||
+                        modelManager.repairAvailable(pack) =>
+                  FilledButton.tonalIcon(
+                    icon: const Icon(Icons.system_update_alt, size: 18),
+                    label: Text(
+                      modelManager.updateAvailable(pack) ? 'Update' : 'Repair',
+                    ),
+                    onPressed: modelManager.canInstall(pack)
+                        ? () => modelManager.install(pack)
+                        : null,
+                  ),
                 ModelState.installed => const Chip(
                   avatar: Icon(Icons.check_circle, size: 16),
                   label: Text('Installed'),
@@ -132,8 +194,12 @@ class PackDownloadList extends StatelessWidget {
                 ),
                 _ => FilledButton.tonalIcon(
                   icon: const Icon(Icons.download, size: 18),
-                  label: const Text('Download'),
-                  onPressed: pack.installable
+                  label: Text(
+                    modelManager.isCompatible(pack)
+                        ? 'Download'
+                        : 'Needs newer app',
+                  ),
+                  onPressed: modelManager.canInstall(pack)
                       ? () => modelManager.install(pack)
                       : null,
                 ),

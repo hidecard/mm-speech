@@ -26,7 +26,12 @@ class _ModelsScreenState extends State<ModelsScreen> {
     widget.modelManager
         .refresh()
         .catchError((_) {})
-        .then((_) => _refreshStorage());
+        .then((_) => _refreshStorage())
+        // Automatic catalog check (opt-out in the header card). The
+        // cached/bundled catalog is already showing; this never
+        // blocks the screen and never downloads a pack.
+        .then((_) => widget.modelManager.autoCheckModelUpdates())
+        .catchError((_) {});
   }
 
   @override
@@ -78,6 +83,13 @@ class _ModelsScreenState extends State<ModelsScreen> {
     final manager = widget.modelManager;
     switch (manager.stateOf(pack)) {
       case ModelState.installed:
+        if (manager.updateAvailable(pack)) {
+          return 'Installed — update available · အသစ်ရှိသည်';
+        }
+        if (manager.repairAvailable(pack)) {
+          return 'Installed — repair available (catalog checksum '
+              'changed) · ပြင်ရန်လိုသည်';
+        }
         return 'Installed · တပ်ဆင်ပြီး';
       case ModelState.downloading:
         return 'Downloading ${(manager.progressOf(pack) * 100).toStringAsFixed(0)}% · '
@@ -89,6 +101,10 @@ class _ModelsScreenState extends State<ModelsScreen> {
       case ModelState.notInstalled:
         if (manager.isResumable(pack)) {
           return 'Partial download kept · တစ်စိတ်တစ်ပိုင်း ဒေါင်းလုဒ်ပြီး';
+        }
+        final incompatible = manager.incompatibilityReason(pack);
+        if (incompatible != null) {
+          return '$incompatible · အက်ပ်အသစ်လိုသည်';
         }
         return pack.installable
             ? 'Not installed · မတပ်ဆင်ရသေး'
@@ -119,6 +135,12 @@ class _ModelsScreenState extends State<ModelsScreen> {
   /// else is a fresh download.
   ({String label, IconData icon}) _primaryAction(ModelPack pack) {
     final manager = widget.modelManager;
+    if (manager.updateAvailable(pack)) {
+      return (label: 'Update · အသစ်တင်', icon: Icons.system_update_alt);
+    }
+    if (manager.repairAvailable(pack)) {
+      return (label: 'Repair · ပြန်ဒေါင်းလုဒ်', icon: Icons.build_outlined);
+    }
     if (manager.stateOf(pack) == ModelState.failed) {
       return (label: 'Retry · ပြန်ကြိုးစား', icon: Icons.refresh);
     }
@@ -188,11 +210,59 @@ class _ModelsScreenState extends State<ModelsScreen> {
             Text(pack.name, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(pack.purpose),
+            if (manager.isNewPack(pack) ||
+                manager.updateAvailable(pack) ||
+                manager.repairAvailable(pack) ||
+                !manager.isCompatible(pack)) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  if (manager.isNewPack(pack))
+                    const Chip(
+                      avatar: Icon(Icons.fiber_new_outlined, size: 16),
+                      label: Text('New'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  if (manager.updateAvailable(pack))
+                    const Chip(
+                      avatar: Icon(Icons.system_update_alt, size: 16),
+                      label: Text('Update available'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  if (manager.repairAvailable(pack))
+                    const Chip(
+                      avatar: Icon(Icons.build_outlined, size: 16),
+                      label: Text('Repair available'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  if (!manager.isCompatible(pack))
+                    const Chip(
+                      avatar: Icon(Icons.upgrade_outlined, size: 16),
+                      label: Text('Needs newer app'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                ],
+              ),
+            ],
+            if (manager.updateAvailable(pack) || manager.repairAvailable(pack))
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Installed v${manager.installedRecordOf(pack)?.version} '
+                  '(${_formatBytes(manager.installedRecordOf(pack)?.sizeBytes ?? 0)}) '
+                  '→ catalog v${pack.version} (${pack.sizeLabel}). '
+                  'The old version keeps working until the new file '
+                  'verifies.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             _detailRow(
               context,
               Icons.new_releases_outlined,
               'Version · ဗားရှင်း',
-              pack.versionLabel,
+              '${pack.versionLabel} · pack v${pack.version}',
             ),
             _detailRow(
               context,
@@ -285,11 +355,13 @@ class _ModelsScreenState extends State<ModelsScreen> {
                     icon: const Icon(Icons.cancel_outlined),
                     label: const Text('Cancel · ပယ်ဖျက်'),
                   ),
-                if (state != ModelState.installed &&
+                if ((state != ModelState.installed ||
+                        manager.updateAvailable(pack) ||
+                        manager.repairAvailable(pack)) &&
                     state != ModelState.downloading &&
                     state != ModelState.verifying)
                   FilledButton.icon(
-                    onPressed: pack.installable
+                    onPressed: manager.canInstall(pack)
                         ? () => manager.install(pack)
                         : null,
                     icon: Icon(primary.icon),
@@ -369,6 +441,52 @@ class _ModelsScreenState extends State<ModelsScreen> {
                     Text(
                       rustCoreStatusLabel,
                       style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(Icons.cloud_sync_outlined, size: 18),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            manager.catalogProvenance.label,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                        if (manager.checkingCatalog)
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: manager.checkingCatalog
+                              ? null
+                              : () => manager.checkForModelUpdates(),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Check for model updates · စစ်ဆေး'),
+                        ),
+                      ],
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Check model catalog automatically'),
+                      subtitle: const Text(
+                        'On opening Models, fetch the model list from '
+                        'GitHub. Packs never download by themselves. '
+                        'Turn off to stay fully offline here.',
+                      ),
+                      value: manager.remoteCatalogCheckEnabled,
+                      onChanged: (value) =>
+                          manager.setRemoteCatalogCheckEnabled(value),
                     ),
                   ],
                 ),

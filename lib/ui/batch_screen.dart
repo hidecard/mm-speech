@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import '../core/asr_service.dart';
 import '../core/batch_transcribe.dart';
 import '../core/history_store.dart';
+import 'asr_widgets.dart';
 
 class BatchScreen extends StatefulWidget {
   const BatchScreen({
@@ -27,17 +28,47 @@ class BatchScreen extends StatefulWidget {
 
 class _BatchScreenState extends State<BatchScreen> {
   String _language = 'my';
+  WhisperModel _whisperModel = WhisperModel.base;
   late BatchQueue _queue;
 
   @override
   void initState() {
     super.initState();
-    _queue = BatchQueue(runner: asrBatchRunner(widget.asrService, _language));
+    _queue = BatchQueue(
+      runner: asrBatchRunner(
+        widget.asrService,
+        _language,
+        whisperModel: _whisperModel,
+      ),
+    );
+    _queue.addListener(_onChanged);
+    widget.asrService.modelManager.addListener(_onChanged);
+    widget.asrService.loadWhisperModel().then((model) {
+      if (!mounted || model == _whisperModel) return;
+      setState(() => _whisperModel = model);
+      _replaceQueue();
+    });
+  }
+
+  /// Rebuild the queue with the current language/model runner,
+  /// keeping queued items.
+  void _replaceQueue() {
+    final items = List<BatchItem>.of(_queue.items);
+    _queue.removeListener(_onChanged);
+    _queue.dispose();
+    _queue = BatchQueue(
+      runner: asrBatchRunner(
+        widget.asrService,
+        _language,
+        whisperModel: _whisperModel,
+      ),
+    )..items.addAll(items);
     _queue.addListener(_onChanged);
   }
 
   @override
   void dispose() {
+    widget.asrService.modelManager.removeListener(_onChanged);
     _queue.removeListener(_onChanged);
     _queue.dispose();
     super.dispose();
@@ -132,17 +163,40 @@ class _BatchScreenState extends State<BatchScreen> {
                             ? null
                             : (_) => setState(() {
                                 _language = code;
-                                _queue = BatchQueue(
-                                  runner: asrBatchRunner(
-                                    widget.asrService,
-                                    code,
-                                  ),
-                                )..items.addAll(_queue.items);
-                                _queue.addListener(_onChanged);
+                                _replaceQueue();
                               }),
                       ),
                   ],
                 ),
+                if (_language != 'my') ...[
+                  const SizedBox(height: 12),
+                  WhisperModelPicker(
+                    value: _whisperModel,
+                    enabled: !_queue.running,
+                    onChanged: (model) {
+                      setState(() {
+                        _whisperModel = model;
+                        _replaceQueue();
+                      });
+                      widget.asrService.saveWhisperModel(model);
+                    },
+                  ),
+                  if (!widget.asrService.whisperInstalledFor(
+                    _whisperModel,
+                  )) ...[
+                    const SizedBox(height: 12),
+                    PackGatePanel(
+                      title: 'Other-language model not installed',
+                      body:
+                          'Batch transcription in this language runs '
+                          'Whisper ${_whisperModel.label} on this device '
+                          '(${(widget.asrService.whisperMissingSizeBytesFor(_whisperModel) / (1000 * 1000)).toStringAsFixed(1)} MB '
+                          'still to download, then fully offline).',
+                      packs: widget.asrService.whisperPacksFor(_whisperModel),
+                      modelManager: widget.asrService.modelManager,
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,

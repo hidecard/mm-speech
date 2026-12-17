@@ -627,9 +627,36 @@ class _HomeScreenState extends State<HomeScreen> {
           (pack) => widget.modelManager.stateOf(pack) == ModelState.installed,
         )
         .length;
+    // Whisper is ready with the shared vocab plus either the base
+    // pair or the small pair — not all five packs.
+    final whisperReady =
+        group.idPrefix == 'whisper-' &&
+        packs.any(
+          (pack) =>
+              pack.id == 'whisper-vocab' &&
+              widget.modelManager.stateOf(pack) == ModelState.installed,
+        ) &&
+        (['whisper-base-encoder', 'whisper-base-decoder'].every(
+              (id) => packs.any(
+                (pack) =>
+                    pack.id == id &&
+                    widget.modelManager.stateOf(pack) == ModelState.installed,
+              ),
+            ) ||
+            ['whisper-small-encoder', 'whisper-small-decoder'].every(
+              (id) => packs.any(
+                (pack) =>
+                    pack.id == id &&
+                    widget.modelManager.stateOf(pack) == ModelState.installed,
+              ),
+            ));
     final ready =
         packs.isNotEmpty &&
-        (group.anyReady ? installed > 0 : installed == packs.length);
+        (group.anyReady
+            ? installed > 0
+            : group.idPrefix == 'whisper-'
+            ? whisperReady
+            : installed == packs.length);
     // Custom row, not ListTile: a long "Not downloaded (x/y)" status
     // as ListTile.trailing consumes the whole tile width on a phone.
     final statusColor = ready
