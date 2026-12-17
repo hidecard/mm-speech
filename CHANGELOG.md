@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.0.1 (UI audit + error hunt + Whisper-tiny)
+
+- **UI audit**: all 11 screens checked headless at 360/768/1280,
+  light/dark, plus 1.3x large text and populated stress states
+  (86 tests, CI-safe, no goldens). Fixed a real 56px overflow in
+  Convert's output header at 360 + large text and the same pattern
+  in Translation's results header.
+- **Error hunt**: corrupt-JSON salvage (history, TTS projects,
+  dictionary, model manifest, release info), empty/huge/non-finite
+  input guards (TTS chunking/pitch/volume, audio peaks, subtitle
+  times, pronunciation numbers/dates, WAV/VAD/FFmpeg/JSON parsers
+  in Rust), cancel-path correctness, and output==input destruction
+  guards for FFmpeg burn-in/audio tools. 25 new Dart + 14 new Rust
+  regression tests.
+- **Whisper-tiny fast pack** (optional): int8 encoder+decoder
+  40,844,231 B new download (41,880,815 B with shared vocab),
+  pinned revision, SHA-256 verified; Tiny/Base/Small picker in
+  Transcribe and Batch. Fastest/smallest, lower accuracy than
+  base — not measured in Mm Speech yet; never used for Burmese.
+  Licence labelled exactly: Apache-2.0 weights, ONNX export repo
+  states no licence. Remote catalog bumped to v3 (16 packs).
+- **Not added, honestly**: freecoco fp32 (same CER as fp16, 2x
+  size — fallback only), extra Nara voices (none exist), MMS-TTS /
+  NLLB (CC BY-NC), MADLAD/M2M100 (size/no gain), Hy-MT quality
+  translation (needs llama.cpp runtime — owner decision),
+  Silero VAD / Nara SAR / punctuation models (spike first).
+  See docs/MODEL-UPDATES.md.
+
 ## 1.0.0 (stability release; signing owner-gated)
 
 - **Stability audit fixes**: post-startup errors no longer replace

@@ -14,7 +14,7 @@ and your audio and text never leave your phone or computer.
 | Tool | What it does |
 | --- | --- |
 | **Dictate** | Speak Burmese → text |
-| **Transcribe** | Audio or video file → text + SRT/VTT subtitles; Myanmar uses freecoco, English/Chinese/Japanese/Korean/Thai can use Whisper base/small and translate into Myanmar, with optional subtitle burn-in |
+| **Transcribe** | Audio or video file → text + SRT/VTT subtitles; Myanmar uses freecoco, English/Chinese/Japanese/Korean/Thai can use Whisper tiny/base/small and translate into Myanmar, with optional subtitle burn-in |
 | **Speak** | Burmese text → natural AI voice, WAV export |
 | **Convert** | Zawgyi ⇄ Unicode conversion and text cleanup |
 | **Subtitle Studio** | Edit/style subtitles, ASS export, styled burn-in |
@@ -35,7 +35,7 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **v0.12.0 test build (Translation + Converter improvements).** A newer GitHub
+🚧 **v1.0.1 test build (UI audit + error hunt + Whisper-tiny fast pack).** UI audit all screens 360/768/1280 light/dark + large text; corrupt/empty/huge-input error fixes; optional Whisper-tiny int8 pack (41.9 MB with shared vocab, fastest, lower accuracy than base, not yet measured) with Tiny/Base/Small picker. Previous: v1.0.0 stability. A newer GitHub
 release tag offers Download & Install in-app: the platform asset
 downloads with progress and the system installer opens directly —
 on Android it installs over the old version, keeping downloaded

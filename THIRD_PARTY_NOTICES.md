@@ -19,8 +19,9 @@ downloads or bundles keep their own licences:
 | Nara Burmese frontend (G2P) | Ported to Rust in `rust_core/src/g2p.rs` (via Mm Cut), modified: hand-rolled scanners, embedded tables, small English lexicon + letter spelling, names emitted as phonemes directly | Apache-2.0 (same attribution as above) |
 | audioplayers 6.7.1 | Speak playback | MIT |
 | zip crate 2.x | .nara voice-package reading | MIT |
-| OpenAI Whisper-base/small weights | Other-language speech recognition (English/Chinese/Japanese/Korean/Thai; not Burmese) | Apache-2.0 (per the OpenAI model cards, verified 2026-12-17; an earlier MIT label here was not verified from any card and is corrected) |
+| OpenAI Whisper-tiny/base/small weights | Other-language speech recognition (English/Chinese/Japanese/Korean/Thai; not Burmese) | Apache-2.0 (per the OpenAI model cards, verified 2026-12-17; an earlier MIT label here was not verified from any card and is corrected) |
 | onnx-community Whisper-base ONNX export | Quantized encoder/decoder packs + vocab, pinned revision `27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c`, 77,931,213 B total | Apache-2.0 (export repo card, verified 2026-12-17) |
+| onnx-community Whisper-tiny ONNX export | Optional fast encoder/decoder packs, pinned revision `ff4177021cc41f7db950912b73ea4fdf7d01d8e7`, 40,844,231 B (41,880,815 B with the shared vocab) | **Export repo states no licence of its own** (verified 2026-12-17); underlying OpenAI weights are Apache-2.0, same flag as small |
 | onnx-community Whisper-small ONNX export | Optional quality encoder/decoder packs, pinned revision `36050c46d777d46dc4b5f43f6d90574fc38f8732`, 249,077,005 B (250,113,589 B with the shared vocab) | **Export repo states no licence of its own** (card has no licence field, verified 2026-12-17); the underlying OpenAI weights are Apache-2.0. Flagged here and in the catalog exactly as found — format conversion of Apache-2.0 weights, residual risk noted in docs/MODEL-UPDATES.md |
 | SMaLL-100 model | Direct translation into Myanmar | MIT — alirezamsh/small100 |
 | casawolice SMaLL-100 ONNX export | Encoder/decoder/tokenizer packs, pinned revision `5c2c73ac70bee9c58f5a7ac5e84a36bee25db8ee`, 614,866,478 B total | MIT |
@@ -28,7 +29,7 @@ downloads or bundles keep their own licences:
 | Rabbit Converter (Rabbit-Node) | Zawgyi ⇄ Unicode conversion rules, ported to Dart in `lib/core/zawgyi_rules.dart` (rule order preserved) | MIT — Copyright (c) 2015 Rabbit-Converter, https://github.com/Rabbit-Converter/Rabbit-Node |
 
 Whisper is not used for Burmese: the M0 spike found Burmese Whisper
-unusable, so Burmese remains on freecoco. Whisper base/small are used
+unusable, so Burmese remains on freecoco. Whisper tiny/base/small are used
 only for other languages. NLLB-200 was evaluated for Myanmar translation but is
 not shipped because its weights are CC BY-NC-4.0. No model is bundled
 in this repository; models are downloaded separately by the app (Burmese
