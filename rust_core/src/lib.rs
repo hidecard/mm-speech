@@ -14,6 +14,7 @@ pub mod engine;
 pub mod ffmpeg;
 pub mod g2p;
 mod g2p_data;
+pub mod mt;
 pub mod nara;
 #[cfg(feature = "asr-ort")]
 pub mod ort_env;
@@ -21,5 +22,6 @@ pub mod sha256;
 pub mod srt;
 pub mod tts;
 pub mod wav;
+pub mod whisper;
 
 mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */

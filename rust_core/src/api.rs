@@ -4,9 +4,11 @@
 use crate::catalog;
 use crate::engine;
 use crate::ffmpeg;
+use crate::mt;
 use crate::sha256;
 use crate::srt::{self, SrtCue};
 use crate::tts;
+use crate::whisper;
 
 /// Rust core version, for the About/status line and bridge round-trip check.
 pub fn core_version() -> String {
@@ -79,6 +81,59 @@ pub fn transcribe_wav_file(
     wav_path: String,
 ) -> Result<BridgeTranscript, String> {
     engine::transcribe_wav_file(&model_path, &vocab_path, &wav_path).map(bridge_transcript)
+}
+
+/// A finished other-language transcription crossing the bridge.
+pub struct BridgeWhisperTranscript {
+    pub segments: Vec<BridgeSegment>,
+    pub text: String,
+    pub duration_ms: i64,
+    /// Detected/forced language code (en/zh/ja/ko/th/other).
+    pub language: String,
+}
+
+/// Transcribe a WAV file in another language with Whisper-base
+/// (`language`: en/zh/ja/ko/th or `auto`). Burmese stays on
+/// `transcribe_wav_file` (freecoco).
+pub fn transcribe_whisper_wav_file(
+    encoder_path: String,
+    decoder_path: String,
+    vocab_path: String,
+    wav_path: String,
+    language: String,
+) -> Result<BridgeWhisperTranscript, String> {
+    let t = whisper::transcribe_wav_file(
+        &encoder_path,
+        &decoder_path,
+        &vocab_path,
+        &wav_path,
+        &language,
+    )?;
+    Ok(BridgeWhisperTranscript {
+        segments: t
+            .segments
+            .into_iter()
+            .map(|s| BridgeSegment {
+                start_ms: s.start_ms,
+                end_ms: s.end_ms,
+                text: s.text,
+            })
+            .collect(),
+        text: t.text,
+        duration_ms: t.duration_ms,
+        language: t.language,
+    })
+}
+
+/// Translate `text` into Myanmar with SMaLL-100 (gist-level; the UI
+/// labels it as such).
+pub fn translate_to_myanmar(
+    encoder_path: String,
+    decoder_path: String,
+    tokenizer_path: String,
+    text: String,
+) -> Result<String, String> {
+    mt::translate_to_myanmar(&encoder_path, &decoder_path, &tokenizer_path, &text)
 }
 
 /// Locate FFmpeg for compressed-format extraction / burn-in.
@@ -181,7 +236,7 @@ mod tests {
 
     #[test]
     fn version_is_crate_version() {
-        assert_eq!(core_version(), "0.5.0");
+        assert_eq!(core_version(), "0.6.0");
     }
 
     #[test]

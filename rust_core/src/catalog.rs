@@ -137,6 +137,97 @@ pub const NARA_HTET_MYAT: ModelPack = ModelPack {
         "https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-htet-myat.nara",
 };
 
+/// Whisper-base int8 encoder (other-language Transcribe, v0.6.0).
+/// OpenAI Whisper weights are MIT; the onnx-community export repo is
+/// tagged Apache-2.0. Pinned revision 27a07b4b; size/SHA-256 verified
+/// from the downloaded file 2026-12-17.
+pub const WHISPER_BASE_ENCODER: ModelPack = ModelPack {
+    id: "whisper-base-encoder",
+    name: "Other-language speech recognition — Whisper base encoder (int8)",
+    purpose: "Transcribe English/Chinese/Japanese/Korean/Thai audio/video",
+    size_bytes: 23_201_314,
+    sha256: "5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46",
+    license: "MIT (weights) / Apache-2.0 (ONNX export)",
+    attribution:
+        "Whisper by OpenAI (MIT), int8 ONNX export by onnx-community (Apache-2.0)",
+    download_url:
+        "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/encoder_model_quantized.onnx",
+};
+
+/// Whisper-base int8 merged decoder (KV cache), same pin as encoder.
+pub const WHISPER_BASE_DECODER: ModelPack = ModelPack {
+    id: "whisper-base-decoder",
+    name: "Other-language speech recognition — Whisper base decoder (int8)",
+    purpose: "Transcribe English/Chinese/Japanese/Korean/Thai audio/video",
+    size_bytes: 53_693_315,
+    sha256: "fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b",
+    license: "MIT (weights) / Apache-2.0 (ONNX export)",
+    attribution:
+        "Whisper by OpenAI (MIT), int8 ONNX export by onnx-community (Apache-2.0)",
+    download_url:
+        "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/decoder_model_merged_quantized.onnx",
+};
+
+/// Whisper multilingual vocabulary (GPT-2 BPE pieces), same pin.
+pub const WHISPER_VOCAB: ModelPack = ModelPack {
+    id: "whisper-vocab",
+    name: "Whisper multilingual vocabulary",
+    purpose: "Decoding vocabulary for other-language transcription",
+    size_bytes: 1_036_584,
+    sha256: "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a",
+    license: "MIT (weights) / Apache-2.0 (ONNX export)",
+    attribution:
+        "Whisper by OpenAI (MIT), ONNX export by onnx-community (Apache-2.0)",
+    download_url:
+        "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/vocab.json",
+};
+
+/// SMaLL-100 int8 encoder (translate into Myanmar, v0.6.0). MIT
+/// upstream (alirezamsh/small100) and MIT ONNX export
+/// (casawolice/small100-onnx), pinned revision 5c2c73ac; size/SHA-256
+/// verified from the downloaded file 2026-12-17. NLLB was rejected
+/// (CC BY-NC); expect gist-level Burmese.
+pub const SMALL100_ENCODER: ModelPack = ModelPack {
+    id: "small100-encoder",
+    name: "Translate to Myanmar — SMaLL-100 encoder (int8)",
+    purpose: "Translate other-language transcripts/subtitles into Myanmar",
+    size_bytes: 287_317_499,
+    sha256: "a130f553106646e56c1908094074f354353c45d86b3e8d222b037784035e6dcd",
+    license: "MIT",
+    attribution:
+        "SMaLL-100 by Alireza Mohammadshahi et al. (MIT), int8 ONNX export by casawolice (MIT)",
+    download_url:
+        "https://huggingface.co/casawolice/small100-onnx/resolve/5c2c73ac70bee9c58f5a7ac5e84a36bee25db8ee/onnx/encoder_model.onnx",
+};
+
+/// SMaLL-100 int8 merged decoder (KV cache), same pin as encoder.
+pub const SMALL100_DECODER: ModelPack = ModelPack {
+    id: "small100-decoder",
+    name: "Translate to Myanmar — SMaLL-100 decoder (int8)",
+    purpose: "Translate other-language transcripts/subtitles into Myanmar",
+    size_bytes: 321_741_340,
+    sha256: "f966ce4f1f484c2307dc007ef0beadc3a1651220c1ff9b33ea8dddbce468a4b0",
+    license: "MIT",
+    attribution:
+        "SMaLL-100 by Alireza Mohammadshahi et al. (MIT), int8 ONNX export by casawolice (MIT)",
+    download_url:
+        "https://huggingface.co/casawolice/small100-onnx/resolve/5c2c73ac70bee9c58f5a7ac5e84a36bee25db8ee/onnx/decoder_model_merged.onnx",
+};
+
+/// SMaLL-100 SentencePiece-BPE tokenizer, same pin.
+pub const SMALL100_TOKENIZER: ModelPack = ModelPack {
+    id: "small100-tokenizer",
+    name: "SMaLL-100 tokenizer",
+    purpose: "Tokenization for translation into Myanmar",
+    size_bytes: 5_807_639,
+    sha256: "e4fb8024a6278640a0e4a2f813e4ed4e0b531cadb12a54e10283a2ed5faf6bf3",
+    license: "MIT",
+    attribution:
+        "SMaLL-100 by Alireza Mohammadshahi et al. (MIT), ONNX export by casawolice (MIT)",
+    download_url:
+        "https://huggingface.co/casawolice/small100-onnx/resolve/5c2c73ac70bee9c58f5a7ac5e84a36bee25db8ee/tokenizer.json",
+};
+
 pub const CATALOG: &[ModelPack] = &[
     FREECOCO_ASR_FP16,
     FREECOCO_VOCAB,
@@ -144,6 +235,12 @@ pub const CATALOG: &[ModelPack] = &[
     NARA_THAZIN,
     NARA_KO_BANYAR,
     NARA_HTET_MYAT,
+    WHISPER_BASE_ENCODER,
+    WHISPER_BASE_DECODER,
+    WHISPER_VOCAB,
+    SMALL100_ENCODER,
+    SMALL100_DECODER,
+    SMALL100_TOKENIZER,
 ];
 
 fn escape_json(s: &str) -> String {
@@ -191,7 +288,7 @@ mod tests {
 
     #[test]
     fn catalog_has_freecoco_fp16_with_final_urls() {
-        assert_eq!(CATALOG.len(), 6);
+        assert_eq!(CATALOG.len(), 12);
         let asr = &CATALOG[0];
         assert_eq!(asr.id, "freecoco-asr-fp16");
         assert_eq!(asr.size_bytes, 39_336_215);
@@ -208,7 +305,7 @@ mod tests {
         assert_eq!(vocab.installable(), MODELS_HOSTED);
         // Nara voices: upstream HF URLs verified resolving 2026-12-16,
         // sizes/hashes pinned from Mm Cut's verified catalog.
-        for voice in &CATALOG[2..] {
+        for voice in &CATALOG[2..6] {
             assert!(voice.id.starts_with("nara-mini-"));
             assert!(voice.size_bytes > 173_000_000);
             assert_eq!(voice.sha256.len(), 64);
@@ -218,6 +315,21 @@ mod tests {
             assert!(voice.installable());
         }
         assert_eq!(CATALOG[2].id, "nara-mini-shoon");
+        // Whisper-base + SMaLL-100 packs (v0.6.0): pinned HF
+        // revisions, sizes/hashes verified from downloaded files
+        // 2026-12-17. Totals: Whisper 77.9 MB, SMaLL-100 614.9 MB.
+        let whisper_total: u64 = CATALOG[6..9].iter().map(|p| p.size_bytes).sum();
+        assert_eq!(whisper_total, 77_931_213);
+        let small100_total: u64 = CATALOG[9..12].iter().map(|p| p.size_bytes).sum();
+        assert_eq!(small100_total, 614_866_478);
+        for pack in &CATALOG[6..] {
+            assert_eq!(pack.sha256.len(), 64, "{}", pack.id);
+            assert!(pack.download_url.starts_with("https://huggingface.co/"));
+            assert!(pack.installable(), "{}", pack.id);
+        }
+        assert_eq!(CATALOG[6].id, "whisper-base-encoder");
+        assert_eq!(CATALOG[9].id, "small100-encoder");
+        assert_eq!(CATALOG[9].license, "MIT");
     }
 
     #[test]
