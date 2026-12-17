@@ -214,7 +214,7 @@ pub const WHISPER_BASE_DECODER: ModelPack = ModelPack {
 pub const WHISPER_VOCAB: ModelPack = ModelPack {
     id: "whisper-vocab",
     version: 1,
-    version_label: "Whisper vocabulary · shared by base and small",
+    version_label: "Whisper vocabulary · shared by tiny, base and small",
     engine: "whisper",
     min_app_version: "0.6.0",
     name: "Whisper multilingual vocabulary",
@@ -268,6 +268,46 @@ pub const WHISPER_SMALL_DECODER: ModelPack = ModelPack {
         "Whisper by OpenAI (Apache-2.0 model card), int8 ONNX export by onnx-community (export repo states no licence of its own)",
     download_url:
         "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/decoder_model_merged_quantized.onnx",
+};
+
+/// Whisper-tiny int8 encoder (fast pack, v1.0.1). Pinned HF revision
+/// ff4177021cc41f7db950912b73ea4fdf7d01d8e7; size/SHA-256 verified
+/// 2026-12-17 (docs/MODEL-UPDATES.md section 4). Shares WHISPER_VOCAB.
+/// Fastest/smallest, lower accuracy than base; not for Burmese.
+/// Licence stated exactly as small.
+pub const WHISPER_TINY_ENCODER: ModelPack = ModelPack {
+    id: "whisper-tiny-encoder",
+    version: 1,
+    version_label: "Whisper tiny int8 · pinned revision",
+    engine: "whisper",
+    min_app_version: "1.0.1",
+    name: "Other-language speech recognition, fast — Whisper tiny encoder (int8)",
+    purpose: "Transcribe English/Chinese/Japanese/Korean/Thai audio/video, fastest, lower accuracy than base",
+    size_bytes: 10_124_990,
+    sha256: "2af4a414ca47aa30f61246017e5fe82b0a8d229281d1255ba666a2a7f6b84d19",
+    license: "Apache-2.0 (weights; ONNX export repo states no licence)",
+    attribution:
+        "Whisper by OpenAI (Apache-2.0 model card), int8 ONNX export by onnx-community (export repo states no licence of its own)",
+    download_url:
+        "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/encoder_model_quantized.onnx",
+};
+
+/// Whisper-tiny int8 merged decoder (KV cache), same pin as encoder.
+pub const WHISPER_TINY_DECODER: ModelPack = ModelPack {
+    id: "whisper-tiny-decoder",
+    version: 1,
+    version_label: "Whisper tiny int8 · pinned revision",
+    engine: "whisper",
+    min_app_version: "1.0.1",
+    name: "Other-language speech recognition, fast — Whisper tiny decoder (int8)",
+    purpose: "Transcribe English/Chinese/Japanese/Korean/Thai audio/video, fastest, lower accuracy than base",
+    size_bytes: 30_719_241,
+    sha256: "25e807a962b6349356d0ea5d0dfe530b7e5bf0e2a484aeca0359d03143faddd3",
+    license: "Apache-2.0 (weights; ONNX export repo states no licence)",
+    attribution:
+        "Whisper by OpenAI (Apache-2.0 model card), int8 ONNX export by onnx-community (export repo states no licence of its own)",
+    download_url:
+        "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/decoder_model_merged_quantized.onnx",
 };
 
 /// SMaLL-100 int8 encoder (translate into Myanmar, v0.6.0). MIT
@@ -340,6 +380,8 @@ pub const CATALOG: &[ModelPack] = &[
     WHISPER_VOCAB,
     WHISPER_SMALL_ENCODER,
     WHISPER_SMALL_DECODER,
+    WHISPER_TINY_ENCODER,
+    WHISPER_TINY_DECODER,
     SMALL100_ENCODER,
     SMALL100_DECODER,
     SMALL100_TOKENIZER,
@@ -394,7 +436,7 @@ mod tests {
 
     #[test]
     fn catalog_has_freecoco_fp16_with_final_urls() {
-        assert_eq!(CATALOG.len(), 14);
+        assert_eq!(CATALOG.len(), 16);
         let asr = &CATALOG[0];
         assert_eq!(asr.id, "freecoco-asr-fp16");
         assert_eq!(asr.size_bytes, 39_336_215);
@@ -432,7 +474,10 @@ mod tests {
         let small_new: u64 = CATALOG[9..11].iter().map(|p| p.size_bytes).sum();
         assert_eq!(small_new, 249_077_005);
         assert_eq!(small_new + CATALOG[8].size_bytes, 250_113_589);
-        let small100_total: u64 = CATALOG[11..14].iter().map(|p| p.size_bytes).sum();
+        let tiny_new: u64 = CATALOG[11..13].iter().map(|p| p.size_bytes).sum();
+        assert_eq!(tiny_new, 40_844_231);
+        assert_eq!(tiny_new + CATALOG[8].size_bytes, 41_880_815);
+        let small100_total: u64 = CATALOG[13..16].iter().map(|p| p.size_bytes).sum();
         assert_eq!(small100_total, 614_866_478);
         for pack in &CATALOG[6..] {
             assert_eq!(pack.sha256.len(), 64, "{}", pack.id);
@@ -447,8 +492,10 @@ mod tests {
         assert_eq!(CATALOG[9].min_app_version, "0.11.0");
         assert!(CATALOG[9].license.contains("states no licence"));
         assert!(CATALOG[6].license.starts_with("Apache-2.0"));
-        assert_eq!(CATALOG[11].id, "small100-encoder");
-        assert_eq!(CATALOG[11].license, "MIT");
+        assert_eq!(CATALOG[11].id, "whisper-tiny-encoder");
+        assert_eq!(CATALOG[11].min_app_version, "1.0.1");
+        assert_eq!(CATALOG[13].id, "small100-encoder");
+        assert_eq!(CATALOG[13].license, "MIT");
     }
 
     #[test]
@@ -462,5 +509,6 @@ mod tests {
         assert!(json.contains("\"engine\":\"whisper\""));
         assert!(json.contains("\"minAppVersion\":\"0.11.0\""));
         assert!(json.contains("whisper-small-encoder"));
+        assert!(json.contains("whisper-tiny-encoder"));
     }
 }

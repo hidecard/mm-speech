@@ -146,8 +146,28 @@ pub fn parse_vocab(json: &str) -> Result<Vocab, String> {
             return Err("vocab JSON: expected ',' or '}'".to_string());
         }
     }
+    skip_ws(&chars, &mut pos);
+    if pos < chars.len() && chars[pos] == '}' {
+        pos += 1;
+        skip_ws(&chars, &mut pos);
+    }
+    if pos != chars.len() {
+        return Err("vocab JSON: trailing data after closing '}'".to_string());
+    }
     if pairs.is_empty() {
         return Err("vocab JSON: empty vocabulary".to_string());
+    }
+    {
+        let mut seen_ids = std::collections::HashSet::new();
+        let mut seen_tokens = std::collections::HashSet::new();
+        for (token, id) in &pairs {
+            if !seen_ids.insert(*id) {
+                return Err(format!("vocab JSON: duplicate id {id}"));
+            }
+            if !seen_tokens.insert(token) {
+                return Err(format!("vocab JSON: duplicate token {token:?}"));
+            }
+        }
     }
     let max_id = pairs.iter().map(|(_, id)| *id).max().unwrap_or(-1);
     if !(0..=1_000_000).contains(&max_id) {
@@ -289,8 +309,18 @@ pub fn vad_chunks(samples: &[f32], sample_rate: u32, cfg: &VadConfig) -> Vec<(us
     let threshold = (floor * 3.0).max(0.008).min(peak * 0.5);
 
     let speech: Vec<bool> = rms.iter().map(|&r| r > threshold).collect();
-    let merge_gap_frames = (cfg.merge_gap_s / 0.02) as usize;
-    let pad_frames = (cfg.pad_s / 0.02) as usize;
+    // Sanitize config: NaN/negative/huge values must not panic or
+    // hang the chunker (min > max used to underflow end - cursor).
+    fn frames_of(seconds: f32, fallback: f32) -> usize {
+        let s = if seconds.is_finite() && seconds >= 0.0 {
+            seconds
+        } else {
+            fallback
+        };
+        ((s / 0.02) as usize).min(4 * 3600 * 50)
+    }
+    let merge_gap_frames = frames_of(cfg.merge_gap_s, 0.6);
+    let pad_frames = frames_of(cfg.pad_s, 0.3);
 
     // Speech regions in frames, bridging short silences.
     let mut regions: Vec<(usize, usize)> = Vec::new();
@@ -319,16 +349,16 @@ pub fn vad_chunks(samples: &[f32], sample_rate: u32, cfg: &VadConfig) -> Vec<(us
         regions.push((0, n_frames));
     }
 
-    let max_frames = (cfg.max_chunk_s / 0.02) as usize;
-    let min_frames = ((cfg.min_chunk_s / 0.02) as usize).max(1);
+    let min_frames = frames_of(cfg.min_chunk_s, 2.0).max(1);
+    let max_frames = frames_of(cfg.max_chunk_s, 10.0).max(min_frames);
     let mut chunks: Vec<(usize, usize)> = Vec::new();
     for (start, end) in regions {
         let start = start.saturating_sub(pad_frames);
         let end = (end + pad_frames).min(n_frames);
         let mut cursor = start;
-        while end - cursor > max_frames {
+        while end.saturating_sub(cursor) > max_frames {
             // Split at the quietest frame in [cursor+min, cursor+max].
-            let lo = cursor + min_frames;
+            let lo = (cursor + min_frames).min(end);
             let hi = (cursor + max_frames).min(end);
             let mut best = lo;
             let mut best_rms = f32::MAX;

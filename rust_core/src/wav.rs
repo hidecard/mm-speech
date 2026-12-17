@@ -53,7 +53,9 @@ pub fn decode_wav(bytes: &[u8]) -> Result<Audio, String> {
             b"data" => data = Some(body),
             _ => {}
         }
-        pos = body_start + size + (size % 2);
+        // Saturating: a corrupt chunk size near u32::MAX must not
+        // overflow usize on 32-bit targets.
+        pos = body_start.saturating_add(size).saturating_add(size % 2);
     }
     let (format, channels, sample_rate, bits) = fmt.ok_or("WAV missing fmt chunk")?;
     let data = data.ok_or("WAV missing data chunk")?;
@@ -69,10 +71,22 @@ pub fn decode_wav(bytes: &[u8]) -> Result<Audio, String> {
     if (data.len() as u64) > max_frames * (bits as u64 / 8).max(1) * channels as u64 {
         return Err("audio is longer than 4 hours; split it first".to_string());
     }
-    let width = (bits / 8) as usize;
-    if width == 0 {
-        return Err(format!("unsupported WAV bit depth {bits}"));
+    // Validate the encoding up front: an unsupported format with an
+    // empty data chunk used to slip through as Ok(empty samples),
+    // and empty audio must error here, not as a silent transcript.
+    if !matches!(
+        (format, bits),
+        (1, 8) | (1, 16) | (1, 24) | (1, 32) | (3, 32) | (3, 64)
+    ) {
+        return Err(format!(
+            "unsupported WAV encoding: format {format}, {bits} bits \
+             (need PCM 8/16/24/32 or float 32/64)"
+        ));
     }
+    if data.is_empty() {
+        return Err("WAV file contains no audio data".to_string());
+    }
+    let width = (bits / 8) as usize;
     let frame_bytes = width * channels as usize;
     let frames = data.len() / frame_bytes;
     let mut samples = Vec::with_capacity(frames);
@@ -107,7 +121,9 @@ pub fn decode_wav(bytes: &[u8]) -> Result<Audio, String> {
                     ))
                 }
             };
-            sum += value;
+            // Float WAVs can carry NaN/inf (corrupt file): sanitize
+            // to silence instead of poisoning VAD/model input.
+            sum += if value.is_finite() { value } else { 0.0 };
         }
         samples.push((sum / channels as f32).clamp(-1.0, 1.0));
     }
@@ -141,17 +157,18 @@ pub fn resample_linear(samples: &[f32], from_rate: u32, to_rate: u32) -> Vec<f32
 /// Encode mono f32 samples as a 16-bit PCM WAV (dictation saves,
 /// FFmpeg inputs, tests).
 pub fn encode_wav16(samples: &[f32], sample_rate: u32) -> Vec<u8> {
-    let data_len = (samples.len() * 2) as u32;
+    let sample_rate = sample_rate.clamp(1, 384_000);
+    let data_len = (samples.len().saturating_mul(2)).min(u32::MAX as usize) as u32;
     let mut out = Vec::with_capacity(44 + data_len as usize);
     out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + data_len).to_le_bytes());
+    out.extend_from_slice(&36u32.saturating_add(data_len).to_le_bytes());
     out.extend_from_slice(b"WAVE");
     out.extend_from_slice(b"fmt ");
     out.extend_from_slice(&16u32.to_le_bytes());
     out.extend_from_slice(&1u16.to_le_bytes()); // PCM
     out.extend_from_slice(&1u16.to_le_bytes()); // mono
     out.extend_from_slice(&sample_rate.to_le_bytes());
-    out.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    out.extend_from_slice(&sample_rate.saturating_mul(2).to_le_bytes());
     out.extend_from_slice(&2u16.to_le_bytes()); // block align
     out.extend_from_slice(&16u16.to_le_bytes()); // bits
     out.extend_from_slice(b"data");

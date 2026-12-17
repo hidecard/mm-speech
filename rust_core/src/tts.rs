@@ -361,6 +361,15 @@ pub fn synthesize_to_wav(
     speed: f32,
     output_wav: &str,
 ) -> Result<SynthResult, String> {
+    if text.trim().is_empty() {
+        return Err("text is empty".into());
+    }
+    if package_path.trim().is_empty() {
+        return Err("voice package path is empty. Download the voice in Models first.".into());
+    }
+    if output_wav.trim().is_empty() {
+        return Err("output WAV path is empty".into());
+    }
     imp::synthesize_to_wav(package_path, text, speed, output_wav)
 }
 

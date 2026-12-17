@@ -228,6 +228,17 @@ pub fn transcribe_samples_with_config(
     sample_rate: u32,
     cfg: &VadConfig,
 ) -> Result<Transcript, String> {
+    if samples.is_empty() {
+        return Err("no audio samples to transcribe".to_string());
+    }
+    if !(4_000..=192_000).contains(&sample_rate) {
+        return Err(format!("unsupported sample rate {sample_rate}"));
+    }
+    if model_path.trim().is_empty() || vocab_path.trim().is_empty() {
+        return Err(
+            "ASR model/vocab path is empty. Download the model pack in Models first.".to_string(),
+        );
+    }
     imp::transcribe_samples(model_path, vocab_path, samples, sample_rate, cfg)
 }
 

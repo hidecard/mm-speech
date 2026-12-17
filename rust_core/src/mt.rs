@@ -131,7 +131,13 @@ fn parse_json(text: &str) -> Result<MtJson, String> {
                             {
                                 *pos += 2;
                                 let lo = hex(chars, pos)?;
-                                cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00);
+                                if (0xdc00..0xe000).contains(&lo) {
+                                    cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00);
+                                } else {
+                                    // Lone high surrogate: replacement
+                                    // char below (lo - 0xdc00 underflowed).
+                                    cp = 0xfffd;
+                                }
                             }
                             out.push(char::from_u32(cp).unwrap_or('\u{fffd}'));
                         }
@@ -142,7 +148,12 @@ fn parse_json(text: &str) -> Result<MtJson, String> {
             }
         }
     }
-    fn parse_value(chars: &[char], pos: &mut usize) -> Result<MtJson, String> {
+    fn parse_value(chars: &[char], pos: &mut usize, depth: usize) -> Result<MtJson, String> {
+        // Depth cap: deeply nested corrupt JSON must error, not
+        // overflow the stack and abort the app.
+        if depth > 128 {
+            return Err("tokenizer JSON: nested too deeply".to_string());
+        }
         skip_ws(chars, pos);
         if *pos >= chars.len() {
             return Err("tokenizer JSON: unexpected end".to_string());
@@ -164,7 +175,7 @@ fn parse_json(text: &str) -> Result<MtJson, String> {
                         return Err("tokenizer JSON: expected ':'".to_string());
                     }
                     *pos += 1;
-                    let value = parse_value(chars, pos)?;
+                    let value = parse_value(chars, pos, depth + 1)?;
                     pairs.push((key, value));
                     skip_ws(chars, pos);
                     match chars.get(*pos) {
@@ -186,7 +197,7 @@ fn parse_json(text: &str) -> Result<MtJson, String> {
                     return Ok(MtJson::Arr(items));
                 }
                 loop {
-                    items.push(parse_value(chars, pos)?);
+                    items.push(parse_value(chars, pos, depth + 1)?);
                     skip_ws(chars, pos);
                     match chars.get(*pos) {
                         Some(',') => *pos += 1,
@@ -199,17 +210,17 @@ fn parse_json(text: &str) -> Result<MtJson, String> {
                 }
             }
             '"' => Ok(MtJson::Str(parse_string(chars, pos)?)),
-            't' => {
-                *pos += 4;
-                Ok(MtJson::Bool(true))
-            }
-            'f' => {
-                *pos += 5;
-                Ok(MtJson::Bool(false))
-            }
-            'n' => {
-                *pos += 4;
-                Ok(MtJson::Null)
+            't' | 'f' | 'n' => {
+                let (lit, value) = match chars[*pos] {
+                    't' => ("true", MtJson::Bool(true)),
+                    'f' => ("false", MtJson::Bool(false)),
+                    _ => ("null", MtJson::Null),
+                };
+                if chars[*pos..].iter().take(lit.len()).collect::<String>() != lit {
+                    return Err(format!("tokenizer JSON: bad literal, expected {lit}"));
+                }
+                *pos += lit.len();
+                Ok(value)
             }
             _ => {
                 let start = *pos;
@@ -226,7 +237,11 @@ fn parse_json(text: &str) -> Result<MtJson, String> {
             }
         }
     }
-    let value = parse_value(&chars, &mut pos)?;
+    let value = parse_value(&chars, &mut pos, 0)?;
+    skip_ws(&chars, &mut pos);
+    if pos != chars.len() {
+        return Err("tokenizer JSON: trailing data after root value".to_string());
+    }
     Ok(value)
 }
 
@@ -245,9 +260,18 @@ impl BpeTokenizer {
         let mut max_id = 0i64;
         if let MtJson::Obj(pairs) = vocab_obj {
             for (piece, id) in pairs {
-                if let Some(id) = id.as_i64() {
-                    vocab.insert(piece.clone(), id);
-                    max_id = max_id.max(id);
+                match id {
+                    MtJson::Num(n) if n.is_finite() && *n >= 0.0 && n.fract() == 0.0 => {
+                        let id = *n as i64;
+                        vocab.insert(piece.clone(), id);
+                        max_id = max_id.max(id);
+                    }
+                    _ => {
+                        return Err(format!(
+                            "tokenizer JSON: vocab id for {piece:?} is not a \
+                             non-negative integer"
+                        ))
+                    }
                 }
             }
         }
@@ -781,6 +805,17 @@ pub fn translate_to_myanmar(
     tokenizer_path: &str,
     text: &str,
 ) -> Result<String, String> {
+    if text.trim().is_empty() {
+        return Ok(String::new());
+    }
+    if encoder_path.trim().is_empty()
+        || decoder_path.trim().is_empty()
+        || tokenizer_path.trim().is_empty()
+    {
+        return Err(
+            "translation model path is empty. Download the model packs in Models first.".into(),
+        );
+    }
     imp::translate_to_myanmar(encoder_path, decoder_path, tokenizer_path, text)
 }
 

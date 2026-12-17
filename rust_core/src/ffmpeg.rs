@@ -290,10 +290,34 @@ fn run_ffmpeg(ffmpeg: &Path, args: &[String], cwd: Option<&Path>) -> Result<(), 
     ))
 }
 
+/// True when `output` resolves to the same file as `input`.
+/// FFmpeg runs with `-y`, so output == input destroys the source.
+fn same_file(input: &str, output: &str) -> bool {
+    let Ok(input_abs) = std::fs::canonicalize(input) else {
+        return false;
+    };
+    let output_path = Path::new(output);
+    let output_abs = if output_path.is_absolute() {
+        output_path.to_path_buf()
+    } else {
+        match std::env::current_dir() {
+            Ok(dir) => dir.join(output_path),
+            Err(_) => return false,
+        }
+    };
+    // Canonicalize when it exists (resolves symlinks); otherwise
+    // compare the absolute path against the canonical input.
+    let output_cmp = std::fs::canonicalize(&output_abs).unwrap_or(output_abs);
+    input_abs == output_cmp
+}
+
 /// Extract audio from any FFmpeg-readable audio/video file to WAV.
 pub fn extract_audio(ffmpeg: &Path, input: &str, output_wav: &str) -> Result<(), String> {
     if !Path::new(input).is_file() {
         return Err(format!("input file not found: {input}"));
+    }
+    if same_file(input, output_wav) {
+        return Err("output file must differ from the input file".to_string());
     }
     run_ffmpeg(ffmpeg, &extract_audio_args(input, output_wav), None)?;
     if !Path::new(output_wav).is_file() {
@@ -313,6 +337,9 @@ pub fn burn_in_subtitles(
 ) -> Result<String, String> {
     if !Path::new(input_video).is_file() {
         return Err(format!("input video not found: {input_video}"));
+    }
+    if same_file(input_video, output_video) {
+        return Err("output video must differ from the input video".to_string());
     }
     let srt = Path::new(srt_path);
     if !srt.is_file() {
@@ -409,7 +436,11 @@ fn pick_encoder(ffmpeg: &Path, ext: &str) -> Result<String, String> {
 /// atempo only accepts 0.5–2.0 per instance; chain for wider range.
 pub fn atempo_chain(speed: f64) -> String {
     let mut parts = Vec::new();
-    let mut s = speed.clamp(0.25, 4.0);
+    let mut s = if speed.is_finite() {
+        speed.clamp(0.25, 4.0)
+    } else {
+        1.0
+    };
     while s > 2.0 {
         parts.push("atempo=2.0".to_string());
         s /= 2.0;
@@ -434,8 +465,11 @@ pub fn audio_tool_args(
     end_ms: i64,
     value: f64,
 ) -> Result<Vec<String>, String> {
-    if inputs.is_empty() {
+    if inputs.is_empty() || inputs.iter().any(|i| i.trim().is_empty()) {
         return Err("no input file".into());
+    }
+    if output.trim().is_empty() {
+        return Err("no output file".into());
     }
     if !value.is_finite() {
         return Err("invalid numeric value".into());
@@ -481,8 +515,13 @@ pub fn audio_tool_args(
             tail(&mut args);
         }
         "split" => {
-            if value < 1.0 {
-                return Err("split part length must be at least 1 second".into());
+            if value < 1.0 || value > 86400.0 {
+                return Err("split part length must be 1..86400 seconds".into());
+            }
+            if !output.contains('%') {
+                return Err("split output must be a printf pattern like part-%03d.wav \
+                     (otherwise every segment overwrites the same file)"
+                    .into());
             }
             // output is a printf pattern, e.g. part-%03d.wav
             args.extend([
@@ -503,7 +542,7 @@ pub fn audio_tool_args(
         "volume" | "speed" | "silence" | "normalize" | "convert" => {
             args.extend(["-i".into(), inputs[0].clone()]);
             let filter = match operation {
-                "volume" => Some(format!("volume={value:.1}dB")),
+                "volume" => Some(format!("volume={:.1}dB", value.clamp(-60.0, 60.0))),
                 "speed" => Some(atempo_chain(value)),
                 "silence" => Some(
                     "silenceremove=start_periods=1:start_threshold=-50dB:\
@@ -539,6 +578,9 @@ pub fn audio_tool(
     for i in inputs {
         if !Path::new(i).is_file() {
             return Err(format!("input file not found: {i}"));
+        }
+        if same_file(i, output) {
+            return Err("output file must differ from the input file".to_string());
         }
     }
     let ext = Path::new(output)
@@ -594,6 +636,9 @@ pub fn waveform_peaks(ffmpeg: &Path, input: &str, buckets: u32) -> Result<Vec<f3
 }
 
 pub fn peaks_from_s16le(bytes: &[u8], buckets: usize) -> Vec<f32> {
+    if buckets == 0 {
+        return Vec::new();
+    }
     let n = bytes.len() / 2;
     if n == 0 {
         return vec![0.0; buckets];

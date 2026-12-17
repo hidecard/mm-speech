@@ -392,6 +392,7 @@ pub fn decoder_shape_from_inputs(
         }
     }
     match layers {
+        4 => Some((4, 6, 64)),    // whisper-tiny
         6 => Some((6, 8, 64)),    // whisper-base
         12 => Some((12, 12, 64)), // whisper-small
         _ => None,
@@ -466,7 +467,7 @@ mod imp {
             });
         let (layers, heads, head_dim) =
             super::decoder_shape_from_inputs(&names, kv_shape.as_deref()).ok_or_else(|| {
-                "cannot derive Whisper decoder shape (layers/heads) from                  the model inputs; this pack is not a supported Whisper                  base/small export"
+                "cannot derive Whisper decoder shape (layers/heads) from                  the model inputs; this pack is not a supported Whisper                  tiny/base/small export"
                     .to_string()
             })?;
         Ok(DecoderShape {
@@ -812,7 +813,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn decoder_shape_derives_base_and_small() {
+    fn decoder_shape_derives_tiny_base_and_small() {
         let names = |layers: usize| {
             let mut v = vec!["input_ids".to_string()];
             for layer in 0..layers {
@@ -838,6 +839,7 @@ mod tests {
             decoder_shape_from_inputs(&names(12), Some(&[-1, -1, -1, -1])),
             Some((12, 12, 64))
         );
+        assert_eq!(decoder_shape_from_inputs(&names(4), None), Some((4, 6, 64)));
         assert_eq!(decoder_shape_from_inputs(&names(6), None), Some((6, 8, 64)));
         // Unknown sizes are not guessed.
         assert_eq!(decoder_shape_from_inputs(&names(24), None), None);

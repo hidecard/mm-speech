@@ -1493,6 +1493,8 @@ pub fn needs_frontend(text: &str) -> bool {
 
 /// Split long text into <=limit-char pieces (synthesize.split_speech).
 pub fn split_speech(text: &str, limit: usize) -> Vec<String> {
+    // limit 0 looped forever pushing empty units.
+    let limit = limit.max(1);
     let mut units: Vec<String> = Vec::new();
     for sentence in split_after(text, &['။', '!', '?', '…', '\n']) {
         for clause in split_after(&sentence, &['၊']) {

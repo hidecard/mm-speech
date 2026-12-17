@@ -25,15 +25,18 @@ pub fn make_srt(cues: &[SrtCue]) -> String {
     usable.sort_by_key(|c| c.start_ms);
     let mut out = String::new();
     for (i, cue) in usable.iter().enumerate() {
-        let end = if cue.end_ms > cue.start_ms {
+        // Normalize first: negative start/end both clamp to 0 in
+        // timestamp(), which produced an invalid 0 --> 0 cue.
+        let start = cue.start_ms.max(0);
+        let end = if cue.end_ms > start {
             cue.end_ms
         } else {
-            cue.start_ms.saturating_add(1)
+            start.saturating_add(1)
         };
         out.push_str(&format!(
             "{}\n{} --> {}\n{}\n\n",
             i + 1,
-            timestamp(cue.start_ms),
+            timestamp(start),
             timestamp(end),
             cue.text.trim()
         ));
@@ -55,14 +58,15 @@ pub fn make_vtt(cues: &[SrtCue]) -> String {
     usable.sort_by_key(|c| c.start_ms);
     let mut out = String::from("WEBVTT\n\n");
     for cue in usable {
-        let end = if cue.end_ms > cue.start_ms {
+        let start = cue.start_ms.max(0);
+        let end = if cue.end_ms > start {
             cue.end_ms
         } else {
-            cue.start_ms.saturating_add(1)
+            start.saturating_add(1)
         };
         out.push_str(&format!(
             "{} --> {}\n{}\n\n",
-            vtt_timestamp(cue.start_ms),
+            vtt_timestamp(start),
             vtt_timestamp(end),
             cue.text.trim()
         ));

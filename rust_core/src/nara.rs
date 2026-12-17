@@ -36,6 +36,7 @@ enum Json {
 struct P<'a> {
     b: &'a [u8],
     i: usize,
+    depth: usize,
 }
 impl<'a> P<'a> {
     fn ws(&mut self) {
@@ -51,6 +52,18 @@ impl<'a> P<'a> {
             .ok_or("unexpected end of JSON".into())
     }
     fn value(&mut self) -> Result<Json, String> {
+        // Depth cap: deeply nested corrupt JSON must error, not
+        // overflow the stack and abort the app.
+        self.depth += 1;
+        if self.depth > 128 {
+            self.depth -= 1;
+            return Err("JSON nested too deeply".into());
+        }
+        let result = self.value_inner();
+        self.depth -= 1;
+        result
+    }
+    fn value_inner(&mut self) -> Result<Json, String> {
         match self.peek()? {
             b'{' => {
                 self.i += 1;
@@ -210,8 +223,13 @@ pub fn parse_voice_json(text: &str) -> Result<VoiceMeta, String> {
     let mut p = P {
         b: text.as_bytes(),
         i: 0,
+        depth: 0,
     };
     let root = p.value()?;
+    p.ws();
+    if p.i != p.b.len() {
+        return Err("voice.json has trailing data after the root object".into());
+    }
     let obj = match &root {
         Json::Obj(o) => o,
         _ => return Err("voice.json root is not an object".into()),
@@ -221,15 +239,23 @@ pub fn parse_voice_json(text: &str) -> Result<VoiceMeta, String> {
         _ => return Err("voice.json missing string field 'voice'".into()),
     };
     let sample_rate = match get(obj, "sample_rate") {
-        Some(Json::Num(n)) if *n > 0.0 => *n as u32,
-        _ => return Err("voice.json missing positive 'sample_rate'".into()),
+        Some(Json::Num(n))
+            if n.is_finite() && *n >= 4000.0 && *n <= 192000.0 && n.fract() == 0.0 =>
+        {
+            *n as u32
+        }
+        _ => return Err("voice.json missing valid 'sample_rate'".into()),
     };
     let centers = match get(obj, "centers") {
         Some(Json::Arr(a)) => a
             .iter()
             .map(|v| match v {
-                Json::Num(n) if *n >= 0.0 => Ok::<usize, String>(*n as usize),
-                _ => Err("voice.json 'centers' must be non-negative numbers".into()),
+                Json::Num(n)
+                    if n.is_finite() && *n >= 0.0 && *n <= 1_000_000.0 && n.fract() == 0.0 =>
+                {
+                    Ok::<usize, String>(*n as usize)
+                }
+                _ => Err("voice.json 'centers' must be non-negative integers".into()),
             })
             .collect::<Result<Vec<_>, _>>()?,
         _ => return Err("voice.json missing array field 'centers'".into()),
@@ -241,8 +267,8 @@ pub fn parse_voice_json(text: &str) -> Result<VoiceMeta, String> {
                 Json::Arr(vals) => vals
                     .iter()
                     .map(|v| match v {
-                        Json::Num(n) => Ok::<f32, String>(*n as f32),
-                        _ => Err("voice.json 'styles' must be numbers".into()),
+                        Json::Num(n) if n.is_finite() => Ok::<f32, String>(*n as f32),
+                        _ => Err("voice.json 'styles' must be finite numbers".into()),
                     })
                     .collect::<Result<Vec<f32>, _>>(),
                 _ => Err("voice.json 'styles' must be an array of arrays".into()),
@@ -269,10 +295,12 @@ pub fn parse_voice_json(text: &str) -> Result<VoiceMeta, String> {
                     return Err(format!("voice.json vocab key {k:?} is not one symbol"));
                 };
                 match v {
-                    Json::Num(n) => {
+                    Json::Num(n)
+                        if n.is_finite() && *n >= 0.0 && *n <= 1_000_000.0 && n.fract() == 0.0 =>
+                    {
                         map.insert(c, *n as i64);
                     }
-                    _ => return Err("voice.json vocab values must be numbers".into()),
+                    _ => return Err("voice.json vocab values must be non-negative integers".into()),
                 }
             }
             map
@@ -361,19 +389,24 @@ pub fn expand_frames(
             durations.len()
         ));
     }
-    let repeats: Vec<usize> = durations
-        .iter()
-        .map(|d| {
-            if d.is_finite() {
-                d.round().max(1.0) as usize
-            } else {
-                1
-            }
-        })
-        .collect();
-    let total: usize = repeats.iter().sum();
-    if total > 24_000 * 600 {
-        return Err("TTS duration output too large (corrupt model?)".into());
+    // Cap each repeat and sum with checked arithmetic BEFORE
+    // allocating: absurd durations overflowed the sum and bypassed
+    // the total cap (panic in debug, wrap in release).
+    let mut total: usize = 0;
+    let mut repeats: Vec<usize> = Vec::with_capacity(durations.len());
+    for d in durations {
+        let rep = if d.is_finite() {
+            d.round().clamp(1.0, (24_000 * 600) as f32) as usize
+        } else {
+            1
+        };
+        total = total
+            .checked_add(rep)
+            .ok_or("TTS duration output too large (corrupt model?)")?;
+        if total > 24_000 * 600 {
+            return Err("TTS duration output too large (corrupt model?)".into());
+        }
+        repeats.push(rep);
     }
     let mut out = vec![0f32; channels * total];
     for ch in 0..channels {
