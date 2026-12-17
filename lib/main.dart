@@ -10,6 +10,7 @@ import 'core/history_store.dart';
 import 'core/model_manager.dart';
 import 'core/translate_service.dart';
 import 'core/tts_service.dart';
+import 'core/update_service.dart';
 import 'core/rust_bridge.dart';
 import 'ui/home_screen.dart';
 
@@ -95,6 +96,10 @@ void main() {
           ttsService: ttsService,
           translateService: translateService,
           historyStore: historyStore,
+          updateService: UpdateService(
+            settingsFile: File('${supportDir.path}/update_settings.json'),
+            supportDir: supportDir,
+          ),
         ),
       );
     },
@@ -113,6 +118,7 @@ class MmSpeechApp extends StatelessWidget {
     required this.ttsService,
     required this.translateService,
     required this.historyStore,
+    this.updateService,
   });
 
   final ModelManager modelManager;
@@ -120,6 +126,10 @@ class MmSpeechApp extends StatelessWidget {
   final TtsService ttsService;
   final TranslateService translateService;
   final HistoryStore historyStore;
+
+  /// Optional so tests/previews can build the app without update
+  /// checks; main() always provides one.
+  final UpdateService? updateService;
 
   @override
   Widget build(BuildContext context) {
@@ -139,13 +149,49 @@ class MmSpeechApp extends StatelessWidget {
         useMaterial3: true,
       ),
       themeMode: ThemeMode.system,
-      home: HomeScreen(
-        modelManager: modelManager,
-        asrService: asrService,
-        ttsService: ttsService,
-        translateService: translateService,
-        historyStore: historyStore,
+      home: _UpdateCheckGate(
+        updateService: updateService,
+        child: HomeScreen(
+          modelManager: modelManager,
+          asrService: asrService,
+          ttsService: ttsService,
+          translateService: translateService,
+          historyStore: historyStore,
+        ),
       ),
     );
   }
+}
+
+/// Runs the launch update check once, after the first frame, and
+/// shows the update dialog if a newer release exists. Silent on any
+/// failure and when the user opted out (see update_service.dart);
+/// never blocks startup.
+class _UpdateCheckGate extends StatefulWidget {
+  const _UpdateCheckGate({required this.updateService, required this.child});
+
+  final UpdateService? updateService;
+  final Widget child;
+
+  @override
+  State<_UpdateCheckGate> createState() => _UpdateCheckGateState();
+}
+
+class _UpdateCheckGateState extends State<_UpdateCheckGate> {
+  @override
+  void initState() {
+    super.initState();
+    final service = widget.updateService;
+    if (service == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // Let the home screen settle before any dialog appears.
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      final release = await service.checkForUpdate();
+      if (!mounted || release == null) return;
+      await showUpdateDialog(context, service: service, release: release);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
