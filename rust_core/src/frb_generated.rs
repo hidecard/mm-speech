@@ -103,6 +103,7 @@ fn wire__crate__api__burn_in_subtitles_impl(
             let api_input_video = <String>::sse_decode(&mut deserializer);
             let api_srt_path = <String>::sse_decode(&mut deserializer);
             let api_output_video = <String>::sse_decode(&mut deserializer);
+            let api_fonts_dir = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -111,6 +112,7 @@ fn wire__crate__api__burn_in_subtitles_impl(
                         api_input_video,
                         api_srt_path,
                         api_output_video,
+                        api_fonts_dir,
                     )?;
                     Ok(output_ok)
                 })())

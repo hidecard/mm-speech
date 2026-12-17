@@ -3,13 +3,16 @@
 //! (mp3/m4a/ogg/flac/mp4/mov/mkv/webm…) is extracted to 16 kHz mono
 //! WAV by FFmpeg, and burn-in renders the edited SRT into the video.
 //!
-//! Honest platform status (M2): FFmpeg is **located**, not yet bundled —
-//! search order is `$MM_SPEECH_FFMPEG`, the app directory (where a
-//! future bundled build will live, absolute paths only — Mm Cut
-//! lesson), then `PATH`. Desktop Linux/macOS with a system FFmpeg work
-//! today; bundling per platform (Android jniLibs staging like Mm Cut,
-//! Windows/macOS static LGPL builds) is tracked in docs/ARCHITECTURE.md.
-//! When no FFmpeg is found the UI says so — no fake extraction.
+//! Bundling (v0.5.0, docs/FFMPEG.md): Android ships a cross-built
+//! LGPL FFmpeg+libass as jniLibs `libffmpeg.so`; Windows/Linux ship
+//! BtbN LGPL static builds beside the executable; macOS bundles an
+//! LGPL build in the app bundle when available, else falls back to a
+//! system FFmpeg. Search order: `$MM_SPEECH_FFMPEG`, the app
+//! directory, the executable's own directory (desktop bundle layout,
+//! incl. macOS `Contents/Resources`), the Android native-library
+//! directory (sibling of this core in `/proc/self/maps`), then
+//! `PATH`. Absolute paths only — Mm Cut lesson. When no FFmpeg is
+//! found the UI says so — no fake extraction.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -22,8 +25,44 @@ fn exe_name() -> &'static str {
     }
 }
 
-/// Locate an FFmpeg executable. `app_dir` is the app's own directory
-/// (absolute) where bundled builds will be placed.
+/// Candidate bundled-FFmpeg paths inside a directory: directly in it,
+/// in an `ffmpeg/` subdir, and (macOS .app) in `../Resources`.
+fn bundled_candidates(dir: &Path) -> Vec<PathBuf> {
+    vec![
+        dir.join(exe_name()),
+        dir.join("ffmpeg").join(exe_name()),
+        dir.join("..").join("Resources").join(exe_name()),
+        dir.join("..")
+            .join("Resources")
+            .join("ffmpeg")
+            .join(exe_name()),
+    ]
+}
+
+/// Android: the bundled FFmpeg is jniLibs `libffmpeg.so`, extracted
+/// beside this core library. Dart cannot see the native-library
+/// directory, so find our own `.so` in `/proc/self/maps` and look
+/// for the sibling. Pure parser, unit-tested.
+pub fn android_native_lib_dir(maps: &str) -> Option<PathBuf> {
+    for line in maps.lines() {
+        if let Some(idx) = line.find("/libmm_speech_core.so") {
+            let start = line[..idx].rfind(char::is_whitespace).map(|i| i + 1)?;
+            return Some(PathBuf::from(&line[start..idx]));
+        }
+    }
+    None
+}
+
+fn android_bundled_ffmpeg() -> Option<PathBuf> {
+    let maps = std::fs::read_to_string("/proc/self/maps").ok()?;
+    let dir = android_native_lib_dir(&maps)?;
+    let candidate = dir.join("libffmpeg.so");
+    candidate.is_file().then_some(candidate)
+}
+
+/// Locate an FFmpeg executable. `app_dir` is the app support
+/// directory (absolute); desktop bundles are found via the running
+/// executable's directory, Android via the native-library directory.
 pub fn locate_ffmpeg(app_dir: &str) -> Option<PathBuf> {
     if let Ok(env_path) = std::env::var("MM_SPEECH_FFMPEG") {
         let p = PathBuf::from(&env_path);
@@ -32,14 +71,23 @@ pub fn locate_ffmpeg(app_dir: &str) -> Option<PathBuf> {
         }
     }
     if !app_dir.is_empty() {
-        for candidate in [
-            Path::new(app_dir).join(exe_name()),
-            Path::new(app_dir).join("ffmpeg").join(exe_name()),
-        ] {
+        for candidate in bundled_candidates(Path::new(app_dir)) {
             if candidate.is_file() {
                 return Some(candidate);
             }
         }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            for candidate in bundled_candidates(dir) {
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    if let Some(p) = android_bundled_ffmpeg() {
+        return Some(p);
     }
     if let Ok(path_var) = std::env::var("PATH") {
         for dir in std::env::split_paths(&path_var) {
@@ -82,27 +130,63 @@ pub fn extract_audio_args(input: &str, output_wav: &str) -> Vec<String> {
     ]
 }
 
+/// Escape a path for use inside an FFmpeg filter argument value.
+/// Filter syntax treats `\`, `'`, `:` and `,` specially; Windows
+/// drive colons are the common case.
+fn escape_filter_path(path: &str) -> String {
+    path.replace('\\', "/")
+        .replace(':', "\\:")
+        .replace('\'', "\\'")
+        .replace(',', "\\,")
+}
+
 /// Command that burns `srt_name` (a bare filename; the process runs in
 /// the SRT's directory to dodge filter-path escaping) into `input`,
 /// writing `output`. `encoder` is `libx264` when available, else the
-/// built-in `mpeg4` (LGPL FFmpeg builds may lack x264).
-pub fn burn_in_args(input: &str, srt_name: &str, output: &str, encoder: &str) -> Vec<String> {
-    vec![
+/// built-in `mpeg4` (LGPL FFmpeg builds may lack x264). `fonts_dir`,
+/// when non-empty, points libass at the bundled Noto Sans Myanmar
+/// (extracted from app assets by Dart) and forces that font —
+/// devices without a Burmese font otherwise render boxes.
+pub fn burn_in_args(
+    input: &str,
+    srt_name: &str,
+    output: &str,
+    encoder: &str,
+    fonts_dir: &str,
+) -> Vec<String> {
+    let filter = if fonts_dir.is_empty() {
+        format!("subtitles={srt_name}")
+    } else {
+        format!(
+            "subtitles={srt_name}:fontsdir={}:force_style='FontName=Noto Sans Myanmar'",
+            escape_filter_path(fonts_dir)
+        )
+    };
+    let mut args = vec![
         "-hide_banner".into(),
         "-nostdin".into(),
         "-y".into(),
         "-i".into(),
         input.into(),
         "-vf".into(),
-        format!("subtitles={srt_name}"),
+        filter,
         "-c:v".into(),
         encoder.into(),
+    ];
+    // libopenh264 (bundled LGPL desktop builds) has no CRF; give it
+    // an explicit bitrate or output quality is poor.
+    if encoder == "libopenh264" {
+        args.push("-b:v".into());
+        args.push("2M".into());
+    }
+    args.extend([
         "-c:a".into(),
         "aac".into(),
         "-movflags".into(),
         "+faststart".into(),
         output.into(),
-    ]
+    ]);
+    args
 }
 
 fn run_ffmpeg(ffmpeg: &Path, args: &[String], cwd: Option<&Path>) -> Result<(), String> {
@@ -146,6 +230,7 @@ pub fn burn_in_subtitles(
     input_video: &str,
     srt_path: &str,
     output_video: &str,
+    fonts_dir: &str,
 ) -> Result<String, String> {
     if !Path::new(input_video).is_file() {
         return Err(format!("input video not found: {input_video}"));
@@ -170,12 +255,13 @@ pub fn burn_in_subtitles(
             .join(output_video)
     };
     let mut last_err = String::new();
-    for encoder in ["libx264", "mpeg4"] {
+    for encoder in ["libx264", "libopenh264", "mpeg4"] {
         let args = burn_in_args(
             &input_abs.to_string_lossy(),
             srt_name,
             &output_abs.to_string_lossy(),
             encoder,
+            fonts_dir,
         );
         match run_ffmpeg(ffmpeg, &args, Some(srt_dir)) {
             Ok(()) => {
@@ -204,9 +290,35 @@ mod tests {
 
     #[test]
     fn burn_in_args_use_subtitles_filter() {
-        let args = burn_in_args("/v/in.mp4", "subs.srt", "/v/out.mp4", "libx264");
+        let args = burn_in_args("/v/in.mp4", "subs.srt", "/v/out.mp4", "libx264", "");
         assert!(args.iter().any(|a| a == "subtitles=subs.srt"));
         assert!(args.windows(2).any(|w| w == ["-c:v", "libx264"]));
+    }
+
+    #[test]
+    fn burn_in_args_with_bundled_font() {
+        let args = burn_in_args(
+            "/v/in.mp4",
+            "subs.srt",
+            "/v/out.mp4",
+            "mpeg4",
+            "/data/fonts",
+        );
+        assert!(args.iter().any(|a| a
+            == "subtitles=subs.srt:fontsdir=/data/fonts:force_style='FontName=Noto Sans Myanmar'"));
+        // Windows drive colon must be escaped for filter syntax.
+        let win = burn_in_args("in.mp4", "s.srt", "out.mp4", "mpeg4", "C:\\app\\fonts");
+        assert!(win.iter().any(|a| a.contains("fontsdir=C\\:/app/fonts")));
+    }
+
+    #[test]
+    fn android_native_lib_dir_from_maps() {
+        let maps = "7a000-7b000 r-xp 00000000 fd:00 123 /data/app/~~x/com.hidecard.mm_speech-y/lib/arm64/libmm_speech_core.so\n7c000-7d000 r--p 00000000 00:00 0 [vdso]\n";
+        assert_eq!(
+            android_native_lib_dir(maps).unwrap(),
+            PathBuf::from("/data/app/~~x/com.hidecard.mm_speech-y/lib/arm64")
+        );
+        assert!(android_native_lib_dir("no libs here").is_none());
     }
 
     #[test]

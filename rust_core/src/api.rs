@@ -102,18 +102,21 @@ pub fn extract_audio(
 }
 
 /// Burn the SRT at `srt_path` into `input_video`, writing
-/// `output_video`. Returns the video encoder that succeeded.
+/// `output_video`. `fonts_dir` holds the bundled Burmese font
+/// (empty = device fonts). Returns the encoder that succeeded.
 pub fn burn_in_subtitles(
     ffmpeg: String,
     input_video: String,
     srt_path: String,
     output_video: String,
+    fonts_dir: String,
 ) -> Result<String, String> {
     ffmpeg::burn_in_subtitles(
         std::path::Path::new(&ffmpeg),
         &input_video,
         &srt_path,
         &output_video,
+        &fonts_dir,
     )
 }
 
@@ -178,7 +181,7 @@ mod tests {
 
     #[test]
     fn version_is_crate_version() {
-        assert_eq!(core_version(), "0.4.0");
+        assert_eq!(core_version(), "0.5.0");
     }
 
     #[test]
