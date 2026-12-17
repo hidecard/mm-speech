@@ -39,6 +39,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTranscript dco_decode_bridge_transcript(dynamic raw);
 
   @protected
+  BridgeWhisperTranscript dco_decode_bridge_whisper_transcript(dynamic raw);
+
+  @protected
   double dco_decode_f_32(dynamic raw);
 
   @protected
@@ -88,6 +91,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTranscript sse_decode_bridge_transcript(SseDeserializer deserializer);
+
+  @protected
+  BridgeWhisperTranscript sse_decode_bridge_whisper_transcript(
+    SseDeserializer deserializer,
+  );
 
   @protected
   double sse_decode_f_32(SseDeserializer deserializer);
@@ -147,6 +155,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_transcript(
     BridgeTranscript self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_whisper_transcript(
+    BridgeWhisperTranscript self,
     SseSerializer serializer,
   );
 

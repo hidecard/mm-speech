@@ -64,7 +64,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => -1515260675;
+  int get rustContentHash => -720515478;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -121,6 +121,21 @@ abstract class RustLibApi extends BaseApi {
     required String modelPath,
     required String vocabPath,
     required String wavPath,
+  });
+
+  Future<BridgeWhisperTranscript> crateApiTranscribeWhisperWavFile({
+    required String encoderPath,
+    required String decoderPath,
+    required String vocabPath,
+    required String wavPath,
+    required String language,
+  });
+
+  Future<String> crateApiTranslateToMyanmar({
+    required String encoderPath,
+    required String decoderPath,
+    required String tokenizerPath,
+    required String text,
   });
 
   Future<bool> crateApiTtsAvailable();
@@ -516,6 +531,91 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<BridgeWhisperTranscript> crateApiTranscribeWhisperWavFile({
+    required String encoderPath,
+    required String decoderPath,
+    required String vocabPath,
+    required String wavPath,
+    required String language,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(encoderPath, serializer);
+          sse_encode_String(decoderPath, serializer);
+          sse_encode_String(vocabPath, serializer);
+          sse_encode_String(wavPath, serializer);
+          sse_encode_String(language, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bridge_whisper_transcript,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTranscribeWhisperWavFileConstMeta,
+        argValues: [encoderPath, decoderPath, vocabPath, wavPath, language],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTranscribeWhisperWavFileConstMeta =>
+      const TaskConstMeta(
+        debugName: "transcribe_whisper_wav_file",
+        argNames: [
+          "encoderPath",
+          "decoderPath",
+          "vocabPath",
+          "wavPath",
+          "language",
+        ],
+      );
+
+  @override
+  Future<String> crateApiTranslateToMyanmar({
+    required String encoderPath,
+    required String decoderPath,
+    required String tokenizerPath,
+    required String text,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(encoderPath, serializer);
+          sse_encode_String(decoderPath, serializer);
+          sse_encode_String(tokenizerPath, serializer);
+          sse_encode_String(text, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTranslateToMyanmarConstMeta,
+        argValues: [encoderPath, decoderPath, tokenizerPath, text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTranslateToMyanmarConstMeta => const TaskConstMeta(
+    debugName: "translate_to_myanmar",
+    argNames: ["encoderPath", "decoderPath", "tokenizerPath", "text"],
+  );
+
+  @override
   Future<bool> crateApiTtsAvailable() {
     return handler.executeNormal(
       NormalTask(
@@ -524,7 +624,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 15,
             port: port_,
           );
         },
@@ -603,6 +703,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       segments: dco_decode_list_bridge_segment(arr[0]),
       text: dco_decode_String(arr[1]),
       durationMs: dco_decode_i_64(arr[2]),
+    );
+  }
+
+  @protected
+  BridgeWhisperTranscript dco_decode_bridge_whisper_transcript(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return BridgeWhisperTranscript(
+      segments: dco_decode_list_bridge_segment(arr[0]),
+      text: dco_decode_String(arr[1]),
+      durationMs: dco_decode_i_64(arr[2]),
+      language: dco_decode_String(arr[3]),
     );
   }
 
@@ -730,6 +844,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       segments: var_segments,
       text: var_text,
       durationMs: var_durationMs,
+    );
+  }
+
+  @protected
+  BridgeWhisperTranscript sse_decode_bridge_whisper_transcript(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_segments = sse_decode_list_bridge_segment(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    var var_durationMs = sse_decode_i_64(deserializer);
+    var var_language = sse_decode_String(deserializer);
+    return BridgeWhisperTranscript(
+      segments: var_segments,
+      text: var_text,
+      durationMs: var_durationMs,
+      language: var_language,
     );
   }
 
@@ -869,6 +1000,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_segment(self.segments, serializer);
     sse_encode_String(self.text, serializer);
     sse_encode_i_64(self.durationMs, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_whisper_transcript(
+    BridgeWhisperTranscript self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_bridge_segment(self.segments, serializer);
+    sse_encode_String(self.text, serializer);
+    sse_encode_i_64(self.durationMs, serializer);
+    sse_encode_String(self.language, serializer);
   }
 
   @protected

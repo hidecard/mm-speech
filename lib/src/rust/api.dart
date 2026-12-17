@@ -49,6 +49,37 @@ Future<BridgeTranscript> transcribeWavFile({
   wavPath: wavPath,
 );
 
+/// Transcribe a WAV file in another language with Whisper-base
+/// (`language`: en/zh/ja/ko/th or `auto`). Burmese stays on
+/// `transcribe_wav_file` (freecoco).
+Future<BridgeWhisperTranscript> transcribeWhisperWavFile({
+  required String encoderPath,
+  required String decoderPath,
+  required String vocabPath,
+  required String wavPath,
+  required String language,
+}) => RustLib.instance.api.crateApiTranscribeWhisperWavFile(
+  encoderPath: encoderPath,
+  decoderPath: decoderPath,
+  vocabPath: vocabPath,
+  wavPath: wavPath,
+  language: language,
+);
+
+/// Translate `text` into Myanmar with SMaLL-100 (gist-level; the UI
+/// labels it as such).
+Future<String> translateToMyanmar({
+  required String encoderPath,
+  required String decoderPath,
+  required String tokenizerPath,
+  required String text,
+}) => RustLib.instance.api.crateApiTranslateToMyanmar(
+  encoderPath: encoderPath,
+  decoderPath: decoderPath,
+  tokenizerPath: tokenizerPath,
+  text: text,
+);
+
 /// Locate FFmpeg for compressed-format extraction / burn-in.
 /// Returns the absolute path, or an empty string when none is found
 /// (the UI must say so honestly). `app_dir` is where a bundled build
@@ -210,4 +241,38 @@ class BridgeTranscript {
           segments == other.segments &&
           text == other.text &&
           durationMs == other.durationMs;
+}
+
+/// A finished other-language transcription crossing the bridge.
+class BridgeWhisperTranscript {
+  final List<BridgeSegment> segments;
+  final String text;
+  final PlatformInt64 durationMs;
+
+  /// Detected/forced language code (en/zh/ja/ko/th/other).
+  final String language;
+
+  const BridgeWhisperTranscript({
+    required this.segments,
+    required this.text,
+    required this.durationMs,
+    required this.language,
+  });
+
+  @override
+  int get hashCode =>
+      segments.hashCode ^
+      text.hashCode ^
+      durationMs.hashCode ^
+      language.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWhisperTranscript &&
+          runtimeType == other.runtimeType &&
+          segments == other.segments &&
+          text == other.text &&
+          durationMs == other.durationMs &&
+          language == other.language;
 }
