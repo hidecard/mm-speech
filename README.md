@@ -30,7 +30,7 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **v0.8.0 test build (Subtitle Studio).** Segment editor with
+🚧 **v0.9.0 test build (Live Dictation + Custom Dictionary).** Pseudo-live dictation with pause/resume, timer, level meter, voice-command + auto punctuation and dictionary corrections. Previous: v0.8.0 Subtitle Studio. Segment editor with
 timeline, dual Original/Myanmar editing, style presets, ASS export
 and styled burn-in with progress/cancel; video preview on
 Android/macOS, style preview on Windows/Linux. Previous: v0.7.0

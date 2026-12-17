@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.9.0 (test build, Live Dictation + Custom Dictionary)
+
+- **Live Dictation**: shorter pseudo-live chunks (max ~4 s, earlier
+  flush on a silence gap after speech), Start/Pause/Resume/Stop,
+  recording timer, smoothed input-level bar, partial-chunk status.
+- **Auto punctuation** (rule-based Myanmar sentence/question
+  endings) and **voice commands** (ပုဒ်မ → ။, ကော်မာ → ၊,
+  မေးခွန်းအမှတ် → ?, စာကြောင်းအသစ် / အသစ်စာပိုဒ် → newline),
+  each toggleable.
+- **Custom Dictionary corrections** for Dictate (heard → correct,
+  names/tech terms), stored as a separate section of the shared
+  custom dictionary file; applied to every chunk.
+- Microphone selection where the platform lists input devices
+  (default mic otherwise, stated in UI); noise suppression /
+  echo cancel / auto gain requested from the recorder.
+- Dictation text stays fully editable; Copy, Export TXT and
+  Save to history as before. Responsive two-column layout on
+  wide screens.
+
 ## 0.8.0 (test build, Subtitle Studio)
 
 - **Subtitle Studio** workspace (dashboard + from Transcribe
