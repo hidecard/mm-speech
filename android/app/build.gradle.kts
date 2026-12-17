@@ -5,6 +5,32 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Release signing is opt-in via environment variables so no secret ever
+// lives in the repo (full setup: docs/SIGNING.md). When all four vars
+// are set, the release build is signed with that keystore; when none
+// are set it falls back to the debug key so local/CI test builds keep
+// working. A partial set fails the build instead of silently shipping
+// a debug-signed "release".
+val releaseKeystorePath = System.getenv("MM_SPEECH_KEYSTORE_PATH")
+val releaseKeystorePassword = System.getenv("MM_SPEECH_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("MM_SPEECH_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("MM_SPEECH_KEY_PASSWORD")
+val releaseSigningEnv = listOf(
+    releaseKeystorePath,
+    releaseKeystorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+)
+val hasReleaseSigning = releaseSigningEnv.all { !it.isNullOrBlank() }
+if (!hasReleaseSigning && releaseSigningEnv.any { !it.isNullOrBlank() }) {
+    throw GradleException(
+        "Partial release signing config: set all of MM_SPEECH_KEYSTORE_PATH, " +
+            "MM_SPEECH_KEYSTORE_PASSWORD, MM_SPEECH_KEY_ALIAS and " +
+            "MM_SPEECH_KEY_PASSWORD, or none of them (debug-signed build). " +
+            "See docs/SIGNING.md."
+    )
+}
+
 android {
     namespace = "com.hidecard.mm_speech"
     compileSdk = flutter.compileSdkVersion
@@ -30,11 +56,30 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = java.io.File(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword
+                storeType = "PKCS12"
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Release-signed only when the MM_SPEECH_* env vars above
+            // are all present; otherwise debug-signed (test builds).
+            // Note: Android refuses to update a debug-signed install
+            // with a release-signed APK — first signed release needs
+            // uninstall/reinstall. See docs/SIGNING.md.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
