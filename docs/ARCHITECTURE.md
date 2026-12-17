@@ -78,17 +78,19 @@ peak 0.504; freecoco round-trip CER 0%.
 | Input | Path | Status |
 | --- | --- | --- |
 | WAV (any rate/channels) | native Rust decode | ✅ all platforms, proven |
-| mp3/m4a/ogg/flac/… | FFmpeg extract → WAV | ✅ where FFmpeg is found; proven on Linux with system FFmpeg |
+| mp3/m4a/ogg/flac/… | FFmpeg extract → WAV | ✅ bundled FFmpeg (v0.5.0); proven on Linux with system FFmpeg, phone proof pending |
 | mp4/mov/mkv/webm | FFmpeg extract → WAV | ✅ same as above |
-| Subtitle burn-in | FFmpeg `subtitles` filter (libx264, mpeg4 fallback) | ✅ where FFmpeg is found; proven on Linux |
+| Subtitle burn-in | FFmpeg `subtitles` filter (libx264, mpeg4 fallback) | ✅ bundled libass + Noto Sans Myanmar font; proven on Linux, phone proof pending |
 
-FFmpeg is currently **located, not bundled**: `$MM_SPEECH_FFMPEG`,
-then the app directory, then `PATH`. Bundling LGPL FFmpeg per
-platform (Android jniLibs staging as in Mm Cut, Windows/macOS/Linux
-static builds) is the remaining M2/M5 packaging work; until then the
-UI states plainly when no FFmpeg is available and WAV still works.
-Burn-in subtitle rendering depends on a Burmese font being available
-to libass on the device.
+FFmpeg is **bundled** from v0.5.0 (docs/FFMPEG.md): Android
+cross-built LGPL FFmpeg+libass as jniLibs `libffmpeg.so`,
+Windows/Linux BtbN LGPL static builds beside the executable, macOS
+bundled where an LGPL build is available. Locate order:
+`$MM_SPEECH_FFMPEG`, app directory, executable directory (incl.
+macOS Resources), Android native-library directory, then `PATH`.
+The UI still states plainly when no FFmpeg is available and WAV
+always works. Burn-in forces the bundled Noto Sans Myanmar font via
+libass `fontsdir`, so it does not depend on device fonts.
 
 ## Model packs
 
@@ -135,6 +137,8 @@ Intel prebuilts or a load-dynamic route is adopted.
 ## Milestones
 
 M0 model spike ✅ → M1 skeleton ✅ (CI 5/5) → M2 Dictate +
-Transcribe ✅ (CI 5/5) → **M3 Speak (this)** → M4 Convert + polish →
-M5 release.
+Transcribe ✅ (CI 5/5) → M3 Speak ✅ (phone-proven v0.3.1) → M4
+Convert + polish ✅ (v0.4.0) → **M5 release (in progress: FFmpeg
+bundling + signing readiness v0.5.0; signing credentials are the
+owner's to provide, docs/SIGNING.md)**.
 See [PLAN.md](PLAN.md) and [M0-SPIKE.md](M0-SPIKE.md).
