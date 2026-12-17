@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../core/asr_service.dart';
 import '../core/history_store.dart';
 import '../core/model_manager.dart';
+import '../core/rust_bridge.dart';
 import '../core/translate_service.dart';
 import '../core/tts_service.dart';
-import '../core/rust_bridge.dart';
 import 'convert_screen.dart';
 import 'dictate_screen.dart';
 import 'history_screen.dart';
@@ -32,6 +32,9 @@ class ToolInfo {
   final String? milestone;
 }
 
+/// The five dashboard workspaces. Titles stay short single words where
+/// the fuller name lives in the description (e.g. Transcribe is
+/// "Transcribe & Subtitle", Speak is "Text to Speech (Speak)").
 const List<ToolInfo> tools = [
   ToolInfo(
     titleEn: 'Dictate',
@@ -43,27 +46,86 @@ const List<ToolInfo> tools = [
   ToolInfo(
     titleEn: 'Transcribe',
     titleMy: 'စာနှင့် subtitle ထုတ်',
-    description: 'Audio/video → text + subtitles; other languages → Myanmar.',
+    description: 'Transcribe & Subtitle: audio/video to text + subtitles.',
     icon: Icons.subtitles,
     milestone: null,
   ),
   ToolInfo(
     titleEn: 'Speak',
     titleMy: 'စာမှ အသံထုတ်',
-    description: 'Burmese text → natural AI voice, WAV export.',
+    description: 'Text to Speech: Burmese text to AI voice, WAV export.',
     icon: Icons.record_voice_over,
+    milestone: null,
+  ),
+  ToolInfo(
+    titleEn: 'Translation',
+    titleMy: 'အခြားဘာသာ → မြန်မာ',
+    // Honest routing: there is no separate translation screen; this
+    // opens Transcribe, where the other-language flow lives.
+    description: 'Other language → Myanmar in Transcribe.',
+    icon: Icons.translate,
     milestone: null,
   ),
   ToolInfo(
     titleEn: 'Convert',
     titleMy: 'Zawgyi ⇄ Unicode',
-    description: 'Convert Burmese text encoding and clean it up.',
+    description: 'Zawgyi/Unicode Convert: fix Burmese text encoding.',
     icon: Icons.swap_horiz,
     milestone: null,
   ),
 ];
 
-class HomeScreen extends StatelessWidget {
+/// One row of the MODEL STATUS summary, grouping catalog packs by id
+/// prefix. ASR/Whisper/Translation need every pack installed to count
+/// as ready; TTS is ready with any one voice installed.
+class _ModelGroup {
+  const _ModelGroup({
+    required this.label,
+    required this.detail,
+    required this.icon,
+    required this.idPrefix,
+    required this.anyReady,
+  });
+
+  final String label;
+  final String detail;
+  final IconData icon;
+  final String idPrefix;
+  final bool anyReady;
+}
+
+const List<_ModelGroup> _modelGroups = [
+  _ModelGroup(
+    label: 'ASR models',
+    detail: 'Myanmar speech recognition · မြန်မာအသံ မှတ်မိ',
+    icon: Icons.mic,
+    idPrefix: 'freecoco',
+    anyReady: false,
+  ),
+  _ModelGroup(
+    label: 'Whisper models',
+    detail: 'Other-language transcription · အခြားဘာသာ စာထုတ်',
+    icon: Icons.language,
+    idPrefix: 'whisper-',
+    anyReady: false,
+  ),
+  _ModelGroup(
+    label: 'Translation models',
+    detail: 'Other language to Myanmar · မြန်မာသို့ ဘာသာပြန်',
+    icon: Icons.translate,
+    idPrefix: 'small100-',
+    anyReady: false,
+  ),
+  _ModelGroup(
+    label: 'TTS voices',
+    detail: 'Burmese text to speech · စာမှ အသံထုတ်',
+    icon: Icons.record_voice_over,
+    idPrefix: 'nara-',
+    anyReady: true,
+  ),
+];
+
+class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.modelManager,
@@ -79,37 +141,100 @@ class HomeScreen extends StatelessWidget {
   final TranslateService translateService;
   final HistoryStore historyStore;
 
-  Widget _toolScreen(ToolInfo tool) {
-    switch (tool.titleEn) {
-      case 'Dictate':
-        return DictateScreen(
-          asrService: asrService,
-          modelManager: modelManager,
-          historyStore: historyStore,
-        );
-      case 'Transcribe':
-        return TranscribeScreen(
-          asrService: asrService,
-          translateService: translateService,
-          modelManager: modelManager,
-          historyStore: historyStore,
-        );
-      case 'Speak':
-        return SpeakScreen(
-          ttsService: ttsService,
-          modelManager: modelManager,
-          historyStore: historyStore,
-        );
-      case 'Convert':
-        return ConvertScreen(historyStore: historyStore);
-      default:
-        return ToolScreen(tool: tool, modelManager: modelManager);
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    widget.modelManager.addListener(_onChanged);
+    widget.historyStore.addListener(_onChanged);
+    // Reconcile model state with disk and pick up saved history, so
+    // the dashboard never shows stale status on a fresh launch.
+    widget.modelManager.refresh();
+    widget.historyStore.load();
+  }
+
+  @override
+  void didUpdateWidget(HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.modelManager != widget.modelManager) {
+      oldWidget.modelManager.removeListener(_onChanged);
+      widget.modelManager.addListener(_onChanged);
+      widget.modelManager.refresh();
+    }
+    if (oldWidget.historyStore != widget.historyStore) {
+      oldWidget.historyStore.removeListener(_onChanged);
+      widget.historyStore.addListener(_onChanged);
+      widget.historyStore.load();
     }
   }
 
   @override
+  void dispose() {
+    widget.modelManager.removeListener(_onChanged);
+    widget.historyStore.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Widget _toolScreen(ToolInfo tool) {
+    switch (tool.titleEn) {
+      case 'Dictate':
+        return DictateScreen(
+          asrService: widget.asrService,
+          modelManager: widget.modelManager,
+          historyStore: widget.historyStore,
+        );
+      case 'Transcribe':
+      case 'Translation':
+        // Translation is the other-language flow inside Transcribe;
+        // both cards open the same real screen.
+        return TranscribeScreen(
+          asrService: widget.asrService,
+          translateService: widget.translateService,
+          modelManager: widget.modelManager,
+          historyStore: widget.historyStore,
+        );
+      case 'Speak':
+        return SpeakScreen(
+          ttsService: widget.ttsService,
+          modelManager: widget.modelManager,
+          historyStore: widget.historyStore,
+        );
+      case 'Convert':
+        return ConvertScreen(historyStore: widget.historyStore);
+      default:
+        return ToolScreen(tool: tool, modelManager: widget.modelManager);
+    }
+  }
+
+  void _openHistory() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HistoryScreen(
+          historyStore: widget.historyStore,
+          asrService: widget.asrService,
+        ),
+      ),
+    );
+  }
+
+  void _openModels() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ModelsScreen(modelManager: widget.modelManager),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Mm Speech'),
@@ -117,127 +242,55 @@ class HomeScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.history),
             tooltip: 'History',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => HistoryScreen(
-                  historyStore: historyStore,
-                  asrService: asrService,
-                ),
-              ),
-            ),
+            onPressed: _openHistory,
           ),
           IconButton(
             icon: const Icon(Icons.download_for_offline),
             tooltip: 'Models',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => ModelsScreen(modelManager: modelManager),
-              ),
-            ),
+            onPressed: _openModels,
           ),
         ],
       ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 720;
+            final width = constraints.maxWidth;
+            final columns = width >= 1024 ? 5 : (width >= 720 ? 3 : 2);
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(
-                  'မြန်မာအသံနဲ့ စာ — internet မလိုဘဲ',
-                  style: theme.textTheme.titleLarge,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Offline Burmese language toolkit for Android, Windows, '
-                  'macOS and Linux.',
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Chip(
-                    avatar: Icon(
-                      rustCoreReady ? Icons.check_circle : Icons.info_outline,
-                      size: 18,
-                    ),
-                    label: Text(rustCoreStatusLabel),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: wide ? 4 : 2,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: wide ? 0.78 : 0.66,
-                  ),
-                  itemCount: tools.length,
-                  itemBuilder: (context, index) {
-                    final tool = tools[index];
-                    return Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => _toolScreen(tool),
-                          ),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1100),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _header(context),
+                        const SizedBox(height: 24),
+                        _sectionHeader(
+                          context,
+                          'WORKSPACES',
+                          'လုပ်ငန်းခွင်များ',
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(tool.icon, size: 34),
-                              const SizedBox(height: 10),
-                              Text(
-                                tool.titleEn,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              Text(
-                                tool.titleMy,
-                                style: theme.textTheme.bodySmall,
-                              ),
-                              const SizedBox(height: 6),
-                              Expanded(
-                                child: Text(
-                                  tool.description,
-                                  style: theme.textTheme.bodySmall,
-                                  overflow: TextOverflow.fade,
-                                ),
-                              ),
-                              Chip(
-                                label: Text(
-                                  tool.milestone == null
-                                      ? 'Ready · အသင့်ဖြစ်'
-                                      : 'Coming in ${tool.milestone}',
-                                ),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ],
-                          ),
+                        const SizedBox(height: 12),
+                        _workspaceGrid(context, columns),
+                        const SizedBox(height: 24),
+                        _sectionHeader(
+                          context,
+                          'RECENT PROJECTS',
+                          'မကြာသေးမီက လုပ်ခဲ့သည်များ',
                         ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 16),
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.download_for_offline),
-                    title: const Text('Models'),
-                    subtitle: const Text(
-                      'Downloadable on-device model packs (SHA-256 verified)',
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            ModelsScreen(modelManager: modelManager),
-                      ),
+                        const SizedBox(height: 12),
+                        _recentProjects(context),
+                        const SizedBox(height: 24),
+                        _sectionHeader(
+                          context,
+                          'MODEL STATUS',
+                          'မော်ဒယ် အခြေအနေ',
+                        ),
+                        const SizedBox(height: 12),
+                        _modelStatus(context),
+                      ],
                     ),
                   ),
                 ),
@@ -247,5 +300,384 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _header(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.graphic_eq,
+                size: 36,
+                color: colors.onPrimaryContainer,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Myanmar Speech & Voice Studio',
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    color: colors.onPrimaryContainer,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'မြန်မာအသံနဲ့ စာ — internet မလိုဘဲ သုံးနိုင်သည်',
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: colors.onPrimaryContainer,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Offline Burmese dictation, transcription, translation, '
+            'text to speech and Zawgyi/Unicode conversion for Android, '
+            'Windows, macOS and Linux.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onPrimaryContainer,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Chip(
+            avatar: Icon(
+              rustCoreReady ? Icons.check_circle : Icons.info_outline,
+              size: 18,
+            ),
+            label: Text(rustCoreStatusLabel),
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionHeader(BuildContext context, String title, String titleMy) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(
+          title,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+            letterSpacing: 1.2,
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            titleMy,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _workspaceGrid(BuildContext context, int columns) {
+    final theme = Theme.of(context);
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        mainAxisExtent: 204,
+      ),
+      itemCount: tools.length,
+      itemBuilder: (context, index) {
+        final tool = tools[index];
+        return Card(
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => _toolScreen(tool))),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    backgroundColor: theme.colorScheme.primaryContainer,
+                    foregroundColor: theme.colorScheme.onPrimaryContainer,
+                    child: Icon(tool.icon),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    tool.titleEn,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    tool.titleMy,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 6),
+                  Expanded(
+                    child: Text(
+                      tool.description,
+                      style: theme.textTheme.bodySmall,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Icon(
+                    Icons.arrow_forward,
+                    size: 18,
+                    color: theme.colorScheme.primary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _recentProjects(BuildContext context) {
+    final theme = Theme.of(context);
+    // HistoryStore.entries is newest first.
+    final entries = widget.historyStore.entries.take(5).toList();
+    if (entries.isEmpty) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Icon(
+                Icons.folder_open_outlined,
+                size: 32,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('No projects yet', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Saved dictations, transcriptions, speech and '
+                      'conversions will appear here. '
+                      'သိမ်းထားသည်များ ဒီမှာ ပေါ်လာပါမည်။',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < entries.length; i++) ...[
+            if (i > 0) const Divider(height: 1, indent: 56),
+            ListTile(
+              leading: CircleAvatar(
+                backgroundColor: theme.colorScheme.secondaryContainer,
+                foregroundColor: theme.colorScheme.onSecondaryContainer,
+                child: Icon(_kindIcon(entries[i].kind)),
+              ),
+              title: Text(
+                entries[i].title.isEmpty
+                    ? 'Untitled project'
+                    : entries[i].title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                '${_kindLabel(entries[i].kind)} · '
+                '${_formatDate(entries[i].createdAtMs)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openHistory,
+            ),
+          ],
+          if (widget.historyStore.entries.length > entries.length) ...[
+            const Divider(height: 1, indent: 56),
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: const Text('View all history'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openHistory,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _modelStatus(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < _modelGroups.length; i++) ...[
+            if (i > 0) const Divider(height: 1, indent: 56),
+            _modelGroupTile(context, _modelGroups[i]),
+          ],
+          const Divider(height: 1, indent: 56),
+          ListTile(
+            leading: const Icon(Icons.download_for_offline),
+            title: const Text('Models'),
+            subtitle: const Text(
+              'Downloadable on-device model packs (SHA-256 verified)',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openModels,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _modelGroupTile(BuildContext context, _ModelGroup group) {
+    final theme = Theme.of(context);
+    final packs = widget.modelManager.catalog
+        .where((pack) => pack.id.startsWith(group.idPrefix))
+        .toList();
+    final installed = packs
+        .where(
+          (pack) => widget.modelManager.stateOf(pack) == ModelState.installed,
+        )
+        .length;
+    final ready =
+        packs.isNotEmpty &&
+        (group.anyReady ? installed > 0 : installed == packs.length);
+    // Custom row, not ListTile: a long "Not downloaded (x/y)" status
+    // as ListTile.trailing consumes the whole tile width on a phone.
+    final statusColor = ready
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
+    return InkWell(
+      onTap: _openModels,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: theme.colorScheme.tertiaryContainer,
+              foregroundColor: theme.colorScheme.onTertiaryContainer,
+              child: Icon(group.icon),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(group.label, style: theme.textTheme.titleMedium),
+                  Text(
+                    group.detail,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(
+                        ready ? Icons.check_circle : Icons.download_outlined,
+                        size: 16,
+                        color: statusColor,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          ready
+                              ? 'Ready'
+                              : 'Not downloaded ($installed/${packs.length})',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: statusColor,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Icon(Icons.chevron_right),
+          ],
+        ),
+      ),
+    );
+  }
+
+  IconData _kindIcon(String kind) {
+    switch (kind) {
+      case 'dictate':
+        return Icons.mic;
+      case 'speak':
+        return Icons.record_voice_over;
+      case 'convert':
+        return Icons.swap_horiz;
+      case 'transcribe':
+      default:
+        return Icons.subtitles;
+    }
+  }
+
+  String _kindLabel(String kind) {
+    switch (kind) {
+      case 'dictate':
+        return 'Dictation';
+      case 'speak':
+        return 'Text to speech';
+      case 'convert':
+        return 'Conversion';
+      case 'transcribe':
+        return 'Transcription';
+      default:
+        return kind.isEmpty ? 'Project' : kind;
+    }
+  }
+
+  String _formatDate(int createdAtMs) {
+    final date = DateTime.fromMillisecondsSinceEpoch(createdAtMs);
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${date.year}-${two(date.month)}-${two(date.day)} '
+        '${two(date.hour)}:${two(date.minute)}';
   }
 }
