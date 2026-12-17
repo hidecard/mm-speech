@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../core/asr_service.dart';
 import '../core/history_store.dart';
 import 'asr_widgets.dart';
+import '../core/friendly_error.dart';
 
 class HistoryScreen extends StatelessWidget {
   const HistoryScreen({
@@ -139,9 +140,9 @@ class _HistoryDetailScreen extends StatelessWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Export failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export failed: ${friendlyError(e)}')),
+        );
       }
     }
   }

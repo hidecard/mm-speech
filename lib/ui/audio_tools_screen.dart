@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 
 import '../core/asr_service.dart';
 import '../core/audio_tools.dart';
+import '../core/friendly_error.dart';
 
 class _Op {
   const _Op(this.id, this.label, this.icon, {this.multi = false});
@@ -83,7 +84,7 @@ class _AudioToolsScreenState extends State<AudioToolsScreen> {
       final peaks = await _service.waveformPeaks(paths.first);
       if (mounted) setState(() => _peaks = peaks);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Waveform: $e');
+      if (mounted) setState(() => _error = 'Waveform: ${friendlyError(e)}');
     }
   }
 
@@ -150,7 +151,7 @@ class _AudioToolsScreenState extends State<AudioToolsScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = friendlyError(e);
           _status = '';
         });
       }

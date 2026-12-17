@@ -15,6 +15,7 @@ import '../core/asr_service.dart';
 import '../core/history_store.dart';
 import '../core/subtitle_studio.dart';
 import 'asr_widgets.dart';
+import '../core/friendly_error.dart';
 
 class SubtitleStudioScreen extends StatefulWidget {
   const SubtitleStudioScreen({
@@ -102,6 +103,7 @@ class _SubtitleStudioScreenState extends State<SubtitleStudioScreen> {
 
   @override
   void dispose() {
+    _cancel?.cancel();
     _searchController.dispose();
     _replaceController.dispose();
     _video?.dispose();
@@ -139,7 +141,9 @@ class _SubtitleStudioScreenState extends State<SubtitleStudioScreen> {
         ).showSnackBar(SnackBar(content: Text('Saved $saved')));
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Export failed: $e');
+      if (mounted) {
+        setState(() => _error = 'Export failed: ${friendlyError(e)}');
+      }
     }
   }
 
@@ -191,7 +195,9 @@ class _SubtitleStudioScreenState extends State<SubtitleStudioScreen> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Burn-in failed: $e');
+      if (mounted) {
+        setState(() => _error = 'Burn-in failed: ${friendlyError(e)}');
+      }
     } finally {
       if (mounted) {
         setState(() {

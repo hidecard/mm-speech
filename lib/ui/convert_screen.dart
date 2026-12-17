@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../core/history_store.dart';
 import '../core/zawgyi_converter.dart';
 import 'asr_widgets.dart' show exportTextFile;
+import '../core/friendly_error.dart';
 
 enum _Direction { auto, zawgyiToUnicode, unicodeToZawgyi }
 
@@ -81,7 +82,7 @@ class _ConvertScreenState extends State<ConvertScreen> {
             input: '',
             output: '',
             report: analyzeConversion('', ''),
-            error: '$e',
+            error: friendlyError(e),
           ),
         );
       }

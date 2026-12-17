@@ -14,6 +14,7 @@ import '../core/tts_project.dart';
 import '../core/tts_service.dart';
 import 'asr_widgets.dart' show formatMs;
 import 'models_screen.dart';
+import '../core/friendly_error.dart';
 
 /// Speak: Burmese text → Nara AI voice, fully offline. Voice packs
 /// download on demand (173 MB each, only the chosen one); synthesis
@@ -175,7 +176,7 @@ class _SpeakScreenState extends State<SpeakScreen> {
         _status = null;
         _error = e.toString().contains('cancelled')
             ? 'Cancelled · ရပ်လိုက်ပြီ'
-            : '$e';
+            : friendlyError(e);
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -204,7 +205,7 @@ class _SpeakScreenState extends State<SpeakScreen> {
       if (mounted) {
         setState(() {
           _status = null;
-          _error = '$e';
+          _error = friendlyError(e);
         });
       }
     } finally {
@@ -243,7 +244,7 @@ class _SpeakScreenState extends State<SpeakScreen> {
       if (mounted) {
         setState(() {
           _status = null;
-          _error = '$e';
+          _error = friendlyError(e);
         });
       }
     } finally {
@@ -383,7 +384,7 @@ class _SpeakScreenState extends State<SpeakScreen> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = friendlyError(e));
     }
   }
 
@@ -423,7 +424,9 @@ class _SpeakScreenState extends State<SpeakScreen> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Export failed: $e');
+      if (mounted) {
+        setState(() => _error = 'Export failed: ${friendlyError(e)}');
+      }
     }
   }
 

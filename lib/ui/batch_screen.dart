@@ -55,6 +55,7 @@ class _BatchScreenState extends State<BatchScreen> {
   void _replaceQueue() {
     final items = List<BatchItem>.of(_queue.items);
     _queue.removeListener(_onChanged);
+    _queue.cancelAll();
     _queue.dispose();
     _queue = BatchQueue(
       runner: asrBatchRunner(

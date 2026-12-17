@@ -18,6 +18,7 @@ import '../core/model_manager.dart';
 import '../core/translate_service.dart';
 import 'asr_widgets.dart';
 import 'subtitle_studio_screen.dart';
+import '../core/friendly_error.dart';
 
 class TranscribeScreen extends StatefulWidget {
   const TranscribeScreen({
@@ -159,7 +160,7 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = friendlyError(e);
           _status = '';
         });
       }
@@ -212,7 +213,7 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Translation failed: $e';
+          _error = 'Translation failed: ${friendlyError(e)}';
           _status = '';
         });
       }
@@ -257,7 +258,9 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
         ).showSnackBar(SnackBar(content: Text('Saved $saved')));
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Export failed: $e');
+      if (mounted) {
+        setState(() => _error = 'Export failed: ${friendlyError(e)}');
+      }
     }
   }
 
@@ -310,7 +313,7 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Burn-in failed: $e';
+          _error = 'Burn-in failed: ${friendlyError(e)}';
           _status = '';
         });
       }

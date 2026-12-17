@@ -22,6 +22,7 @@ import '../core/dictation_text.dart';
 import '../core/history_store.dart';
 import '../core/model_manager.dart';
 import 'asr_widgets.dart';
+import '../core/friendly_error.dart';
 
 class DictateScreen extends StatefulWidget {
   const DictateScreen({
@@ -170,11 +171,13 @@ class _DictateScreenState extends State<DictateScreen> {
       _subscription = stream.listen(
         _onAudio,
         onError: (Object e) {
-          if (mounted) setState(() => _error = 'Microphone error: $e');
+          if (mounted) {
+            setState(() => _error = 'Microphone error: ${friendlyError(e)}');
+          }
         },
       );
     } catch (e) {
-      setState(() => _error = 'Cannot start microphone: $e');
+      setState(() => _error = 'Cannot start microphone: ${friendlyError(e)}');
     }
   }
 
@@ -320,7 +323,9 @@ class _DictateScreenState extends State<DictateScreen> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Transcription failed: $e');
+      if (mounted) {
+        setState(() => _error = 'Transcription failed: ${friendlyError(e)}');
+      }
     } finally {
       if (mounted) {
         setState(() {

@@ -8,6 +8,7 @@ import '../core/history_store.dart';
 import '../core/translate_service.dart';
 import '../core/translation_workspace.dart';
 import 'asr_widgets.dart' show exportTextFile;
+import '../core/friendly_error.dart';
 
 /// Translation workspace (v0.12): other-language text → Myanmar,
 /// side by side, paragraph or sentence mode, glossary protection,
@@ -64,6 +65,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
   @override
   void dispose() {
     _dictionary.removeListener(_onChanged);
+    if (widget.customDictionaryStore == null) _dictionary.dispose();
     widget.historyStore.removeListener(_onChanged);
     _input.dispose();
     super.dispose();
@@ -94,9 +96,9 @@ class _TranslationScreenState extends State<TranslationScreen> {
       if (mounted) setState(() => _units = units);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Translation failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Translation failed: ${friendlyError(e)}')),
+        );
       }
     } finally {
       if (mounted) {
@@ -176,7 +178,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
         if (mounted) {
           ScaffoldMessenger.of(
             context,
-          ).showSnackBar(SnackBar(content: Text('$e')));
+          ).showSnackBar(SnackBar(content: Text(friendlyError(e))));
         }
       }
     }
