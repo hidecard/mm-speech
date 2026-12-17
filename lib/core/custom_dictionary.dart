@@ -73,6 +73,37 @@ class CustomDictionaryStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Translation glossary (source term → chosen Myanmar form),
+  /// separate section of the same file (v3). Protected during
+  /// translation so names/tech terms are not mangled by the model.
+  final Map<String, CustomDictionaryEntry> _glossary = {};
+
+  List<CustomDictionaryEntry> get glossary {
+    final list = _glossary.values.toList()
+      ..sort((a, b) => a.word.toLowerCase().compareTo(b.word.toLowerCase()));
+    return List.unmodifiable(list);
+  }
+
+  Map<String, String> get glossaryMap => {
+    for (final e in _glossary.values) e.word: e.reading,
+  };
+
+  Future<void> upsertGlossary(String term, String myanmar) async {
+    final entry = _validated(term, myanmar);
+    _glossary[entry.word.toLowerCase()] = entry;
+    await _save();
+    notifyListeners();
+  }
+
+  Future<bool> removeGlossary(String term) async {
+    final removed = _glossary.remove(term.trim().toLowerCase()) != null;
+    if (removed) {
+      await _save();
+      notifyListeners();
+    }
+    return removed;
+  }
+
   Future<bool> removeCorrection(String heard) async {
     final removed = _corrections.remove(heard.trim().toLowerCase()) != null;
     if (removed) {
@@ -128,10 +159,18 @@ class CustomDictionaryStore extends ChangeNotifier {
               raw,
             ).map((e) => MapEntry(e.word.toLowerCase(), e)),
           );
+        _glossary
+          ..clear()
+          ..addEntries(
+            parseGlossaryJson(
+              raw,
+            ).map((e) => MapEntry(e.word.toLowerCase(), e)),
+          );
       }
     } catch (_) {
       _entries.clear();
       _corrections.clear();
+      _glossary.clear();
     }
     notifyListeners();
   }
@@ -182,9 +221,10 @@ class CustomDictionaryStore extends ChangeNotifier {
   /// Pretty JSON for sharing/backup:
   /// `{"version":1,"entries":[{"word":"Hello","reading":"ဟဲလို"}]}`.
   String exportJson() => const JsonEncoder.withIndent('  ').convert({
-    'version': 2,
+    'version': 3,
     'entries': entries.map((e) => e.toJson()).toList(),
     'corrections': corrections.map((e) => e.toJson()).toList(),
+    'glossary': glossary.map((e) => e.toJson()).toList(),
   });
 
   /// Corrections from a v2 file; empty for v1/other shapes.
@@ -202,6 +242,19 @@ class CustomDictionaryStore extends ChangeNotifier {
     return const [];
   }
 
+  /// Glossary from a v3 file; empty for older shapes.
+  static List<CustomDictionaryEntry> parseGlossaryJson(String json) {
+    try {
+      final decoded = jsonDecode(json);
+      if (decoded is Map<String, dynamic> && decoded['glossary'] is List) {
+        return parseDictionaryJson(
+          jsonEncode({'entries': decoded['glossary']}),
+        );
+      }
+    } catch (_) {}
+    return const [];
+  }
+
   /// Import [json] (the [exportJson] shape, a bare list of entries,
   /// or a plain `{"Hello":"ဟဲလို"}` map). Merges into the current
   /// dictionary unless [replace] is true; imported words win on
@@ -213,6 +266,10 @@ class CustomDictionaryStore extends ChangeNotifier {
     if (replace) {
       _entries.clear();
       _corrections.clear();
+      _glossary.clear();
+    }
+    for (final entry in parseGlossaryJson(json)) {
+      _glossary[entry.word.toLowerCase()] = entry;
     }
     for (final entry in parseCorrectionsJson(json)) {
       _corrections[entry.word.toLowerCase()] = entry;

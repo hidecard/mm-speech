@@ -122,3 +122,97 @@ String cleanupText(String text) {
       .replaceAll(RegExp(r'\n{3,}'), '\n\n');
   return out.trim();
 }
+
+/// Per-line encoding analysis for mixed-encoding highlight.
+class LineEncoding {
+  const LineEncoding(this.line, this.encoding);
+  final String line;
+  final MyanmarEncoding encoding;
+}
+
+List<LineEncoding> lineEncodings(String text) => [
+  for (final line in text.split('\n')) LineEncoding(line, detectEncoding(line)),
+];
+
+/// Counts shown in the conversion report. Honest counts only —
+/// changedChars is a positional diff (positions whose rune differs,
+/// plus length difference), not a semantic edit distance.
+class ConversionReport {
+  const ConversionReport({
+    required this.totalChars,
+    required this.myanmarChars,
+    required this.totalLines,
+    required this.zawgyiLines,
+    required this.unicodeLines,
+    required this.unknownLines,
+    required this.noMyanmarLines,
+    required this.changedLines,
+    required this.changedChars,
+    required this.outputChars,
+  });
+
+  final int totalChars;
+  final int myanmarChars;
+  final int totalLines;
+  final int zawgyiLines;
+  final int unicodeLines;
+  final int unknownLines;
+  final int noMyanmarLines;
+  final int changedLines;
+  final int changedChars;
+  final int outputChars;
+
+  bool get isMixed => zawgyiLines > 0 && unicodeLines > 0;
+
+  String get summary =>
+      '$totalLines lines · Zawgyi $zawgyiLines · Unicode $unicodeLines'
+      '${unknownLines > 0 ? ' · Not sure $unknownLines' : ''}'
+      ' · changed $changedLines lines / $changedChars chars';
+}
+
+ConversionReport analyzeConversion(String input, String output) {
+  final lines = lineEncodings(input);
+  final outLines = output.split('\n');
+  var changedLines = 0;
+  for (var i = 0; i < lines.length; i++) {
+    final out = i < outLines.length ? outLines[i] : '';
+    if (out != lines[i].line) changedLines++;
+  }
+  final a = input.runes.toList();
+  final b = output.runes.toList();
+  var changedChars = (a.length - b.length).abs();
+  final n = a.length < b.length ? a.length : b.length;
+  for (var i = 0; i < n; i++) {
+    if (a[i] != b[i]) changedChars++;
+  }
+  int count(MyanmarEncoding e) => lines.where((l) => l.encoding == e).length;
+  return ConversionReport(
+    totalChars: input.length,
+    myanmarChars: a.where(_isMyanmar).length,
+    totalLines: input.isEmpty ? 0 : lines.length,
+    zawgyiLines: count(MyanmarEncoding.zawgyi),
+    unicodeLines: count(MyanmarEncoding.unicode),
+    unknownLines: count(MyanmarEncoding.unknown),
+    noMyanmarLines: count(MyanmarEncoding.none),
+    changedLines: changedLines,
+    changedChars: changedChars,
+    outputChars: output.length,
+  );
+}
+
+/// One file in a batch conversion.
+class BatchConversionResult {
+  const BatchConversionResult({
+    required this.name,
+    required this.input,
+    required this.output,
+    required this.report,
+    this.error,
+  });
+
+  final String name;
+  final String input;
+  final String output;
+  final ConversionReport report;
+  final String? error;
+}
