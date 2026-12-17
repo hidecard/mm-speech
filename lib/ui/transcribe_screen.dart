@@ -17,6 +17,7 @@ import '../core/history_store.dart';
 import '../core/model_manager.dart';
 import '../core/translate_service.dart';
 import 'asr_widgets.dart';
+import 'subtitle_studio_screen.dart';
 
 class TranscribeScreen extends StatefulWidget {
   const TranscribeScreen({
@@ -546,6 +547,26 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
                 ],
               ],
               if (_segments.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  icon: const Icon(Icons.movie_edit),
+                  label: const Text('Open Subtitle Studio · subtitle ပြင်ရန်'),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SubtitleStudioScreen(
+                        asrService: widget.asrService,
+                        historyStore: widget.historyStore,
+                        initialSegments: _segments,
+                        myanmarSegments: _myanmarSegs,
+                        videoPath: isVideo ? _filePath : null,
+                        title: _fileName.isEmpty
+                            ? 'Subtitle Studio'
+                            : _fileName,
+                        durationMs: _result?.durationMs ?? 0,
+                      ),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 20),
                 Text(
                   'Segments · အပိုင်းများ',

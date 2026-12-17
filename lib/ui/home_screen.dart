@@ -11,6 +11,7 @@ import 'dictate_screen.dart';
 import 'history_screen.dart';
 import 'models_screen.dart';
 import 'speak_screen.dart';
+import 'subtitle_studio_screen.dart';
 import 'tool_screen.dart';
 import 'transcribe_screen.dart';
 
@@ -48,6 +49,15 @@ const List<ToolInfo> tools = [
     titleMy: 'စာနှင့် subtitle ထုတ်',
     description: 'Transcribe & Subtitle: audio/video to text + subtitles.',
     icon: Icons.subtitles,
+    milestone: null,
+  ),
+  ToolInfo(
+    titleEn: 'Subtitle Studio',
+    titleMy: 'subtitle ပြင်ရန်',
+    description:
+        'Subtitle Studio: edit timing/text, style, timeline, '
+        'SRT/VTT/ASS export and styled burn-in.',
+    icon: Icons.movie_edit,
     milestone: null,
   ),
   ToolInfo(
@@ -200,6 +210,20 @@ class _HomeScreenState extends State<HomeScreen> {
           translateService: widget.translateService,
           modelManager: widget.modelManager,
           historyStore: widget.historyStore,
+        );
+      case 'Subtitle Studio':
+        // Opens with the newest transcription's segments when one
+        // exists; otherwise the honest empty state guides the user
+        // to transcribe first.
+        final recent = widget.historyStore.entries
+            .where((e) => e.segments.isNotEmpty)
+            .firstOrNull;
+        return SubtitleStudioScreen(
+          asrService: widget.asrService,
+          historyStore: widget.historyStore,
+          initialSegments: recent?.segments ?? const [],
+          title: recent?.title ?? 'Subtitle Studio',
+          durationMs: recent?.durationMs ?? 0,
         );
       case 'Speak':
         return SpeakScreen(
