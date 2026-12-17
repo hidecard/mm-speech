@@ -10,6 +10,7 @@ import '../core/history_store.dart';
 import '../core/model_catalog.dart';
 import '../core/model_manager.dart';
 import '../core/pronunciation.dart';
+import '../core/tts_project.dart';
 import '../core/tts_service.dart';
 import 'asr_widgets.dart' show formatMs;
 import 'models_screen.dart';
@@ -67,6 +68,13 @@ class _SpeakScreenState extends State<SpeakScreen> {
 
   ModelPack? _voice;
   double _speed = 1.0;
+  double _volume = 1.0;
+  double _pauseMs = 200;
+  double _pitch = 0;
+  List<TtsSegmentResult> _segments = [];
+  late final VoicePrefsStore _voicePrefs;
+  late final TtsProjectStore _projects;
+  String? _projectId;
   bool _busy = false;
   bool _playing = false;
   String? _status;
@@ -88,6 +96,15 @@ class _SpeakScreenState extends State<SpeakScreen> {
         );
     _dictionary.addListener(_onDictionaryChanged);
     _dictionary.load();
+    _voicePrefs = VoicePrefsStore(
+      file: File('${widget.ttsService.workDir.path}/voice_prefs.json'),
+    );
+    _projects = TtsProjectStore(
+      file: File('${widget.ttsService.workDir.path}/tts_projects.json'),
+    );
+    _voicePrefs.addListener(_onDictionaryChanged);
+    _voicePrefs.load();
+    _projects.load();
   }
 
   void _onDictionaryChanged() {
@@ -110,6 +127,9 @@ class _SpeakScreenState extends State<SpeakScreen> {
   void dispose() {
     _textController.dispose();
     _dictionary.removeListener(_onDictionaryChanged);
+    _voicePrefs.removeListener(_onDictionaryChanged);
+    _voicePrefs.dispose();
+    _projects.dispose();
     if (_ownsDictionary) _dictionary.dispose();
     _player?.dispose();
     super.dispose();
@@ -132,6 +152,10 @@ class _SpeakScreenState extends State<SpeakScreen> {
         voice: voice,
         text: text,
         speed: _speed,
+        volume: _volume,
+        pauseMs: _pauseMs.round(),
+        pitchSemitones: _pitch,
+        onSegments: (segs) => _segments = segs,
         onProgress: (done, total) {
           if (mounted && total > 1) {
             setState(() => _status = 'Synthesizing $done/$total chunks…');
@@ -143,6 +167,7 @@ class _SpeakScreenState extends State<SpeakScreen> {
         _result = result;
         _status = 'Done · ${formatMs(result.durationMs)} · ပြီးပြီ';
       });
+      await _voicePrefs.markRecent(voice.id);
       await player.play(DeviceFileSource(result.wavFile.path));
     } catch (e) {
       if (!mounted) return;
@@ -154,6 +179,211 @@ class _SpeakScreenState extends State<SpeakScreen> {
       });
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _previewVoice(ModelPack v) async {
+    if (_busy || !widget.ttsService.voiceInstalled(v)) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _status = 'Preview · အသံစမ်း…';
+    });
+    try {
+      final seg = await widget.ttsService.synthesizeSegment(
+        voice: v,
+        text: 'မင်္ဂလာပါ။ ကျွန်တော် အသံစမ်းနေပါတယ်။',
+        speed: _speed,
+        volume: _volume,
+        pitchSemitones: _pitch,
+      );
+      await _voicePrefs.markRecent(v.id);
+      if (mounted) setState(() => _status = null);
+      await player.play(DeviceFileSource(seg.wavFile.path));
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _status = null;
+          _error = '$e';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _regenerateSegment(int i) async {
+    final voice = _voice;
+    if (voice == null || _busy || i >= _segments.length) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _status = 'Regenerating segment ${i + 1}…';
+    });
+    try {
+      final seg = await widget.ttsService.synthesizeSegment(
+        voice: voice,
+        text: _segments[i].text,
+        speed: _speed,
+        volume: _volume,
+        pitchSemitones: _pitch,
+      );
+      final segs = [..._segments]..[i] = seg;
+      final result = await widget.ttsService.concatenateSegments(
+        segs,
+        pauseMs: _pauseMs.round(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _segments = segs;
+        _result = result;
+        _status = 'Done · ${formatMs(result.durationMs)}';
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _status = null;
+          _error = '$e';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveProject() async {
+    final voice = _voice;
+    if (voice == null) return;
+    final text = _textController.text.trim();
+    final id = _projectId ?? 'tts-${DateTime.now().millisecondsSinceEpoch}';
+    _projectId = id;
+    await _projects.save(
+      TtsProject(
+        id: id,
+        title: text.length > 40 ? '${text.substring(0, 40)}…' : text,
+        text: text,
+        voiceId: voice.id,
+        speed: _speed,
+        volume: _volume,
+        pauseMs: _pauseMs.round(),
+        pitchSemitones: _pitch,
+        mode: _mode.name,
+        segments: [
+          for (final s in _segments)
+            TtsSegmentData(
+              text: s.text,
+              wavPath: s.wavFile.path,
+              durationMs: s.durationMs,
+            ),
+        ],
+        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Project saved · စီမံကိန်း သိမ်းပြီ')),
+      );
+    }
+  }
+
+  Future<void> _openProjects() async {
+    await _projects.load();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('TTS Projects · စီမံကိန်းများ'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: _projects.projects.isEmpty
+              ? const Text('No projects yet · မရှိသေးပါ')
+              : ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final proj in _projects.projects)
+                      ListTile(
+                        title: Text(
+                          proj.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text('${proj.segments.length} segments'),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete),
+                          onPressed: () async {
+                            await _projects.delete(proj.id);
+                            if (context.mounted) Navigator.of(context).pop();
+                          },
+                        ),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          setState(() {
+                            _projectId = proj.id;
+                            _textController.text = proj.text;
+                            _speed = proj.speed;
+                            _volume = proj.volume;
+                            _pauseMs = proj.pauseMs.toDouble();
+                            _pitch = proj.pitchSemitones;
+                            _mode = PronunciationMode.values.firstWhere(
+                              (m) => m.name == proj.mode,
+                              orElse: () => PronunciationMode.auto,
+                            );
+                            final v = widget.ttsService.voices.where(
+                              (e) => e.id == proj.voiceId,
+                            );
+                            if (v.isNotEmpty) _voice = v.first;
+                            _segments = [
+                              for (final s in proj.segments)
+                                if (s.wavPath != null)
+                                  TtsSegmentResult(
+                                    text: s.text,
+                                    wavFile: File(s.wavPath!),
+                                    durationMs: s.durationMs,
+                                  ),
+                            ];
+                            _result = null;
+                          });
+                        },
+                      ),
+                  ],
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _exportMp3() async {
+    final result = _result;
+    if (result == null) return;
+    try {
+      final mp3 = await widget.ttsService.convertWavToMp3(result.wavFile);
+      final bytes = await mp3.readAsBytes();
+      final path = await FilePicker.saveFile(
+        dialogTitle: 'Export MP3',
+        fileName: 'mm-speech-speak.mp3',
+        type: FileType.custom,
+        allowedExtensions: const ['mp3'],
+        bytes: bytes,
+      );
+      if (path != null && !Platform.isAndroid && !Platform.isIOS) {
+        final f = File(path);
+        if (await fileLengthOrZero(f) != bytes.length) {
+          await f.writeAsBytes(bytes, flush: true);
+        }
+      }
+      if (mounted && path != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('MP3 exported · သိမ်းပြီးပြီ')),
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
     }
   }
 
@@ -235,7 +465,7 @@ class _SpeakScreenState extends State<SpeakScreen> {
                   controller: _textController,
                   minLines: 4,
                   maxLines: 10,
-                  maxLength: 5000,
+                  maxLength: 50000,
                   decoration: const InputDecoration(
                     labelText: 'Text · မြန်မာစာ / English',
                     hintText: 'ဒီမှာ စာရိုက်ပါ… Hello World',
@@ -251,15 +481,65 @@ class _SpeakScreenState extends State<SpeakScreen> {
                   runSpacing: 8,
                   children: [
                     for (final v in voices)
-                      ChoiceChip(
-                        label: Text(
-                          '${v.name.split('— ').last.split(' (').first}'
-                          '${widget.ttsService.voiceInstalled(v) ? '' : ' · ${v.sizeLabel}'}',
+                      SizedBox(
+                        width: MediaQuery.sizeOf(context).width < 600
+                            ? MediaQuery.sizeOf(context).width - 32
+                            : null,
+                        child: Card(
+                          margin: EdgeInsets.zero,
+                          color: voice?.id == v.id
+                              ? theme.colorScheme.primaryContainer
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.max,
+                              children: [
+                                Expanded(
+                                  child: InkWell(
+                                    onTap: _busy
+                                        ? null
+                                        : () => setState(() => _voice = v),
+                                    child: Text(
+                                      '${v.name.split('— ').last.split(' (').first}'
+                                      '${widget.ttsService.voiceInstalled(v) ? '' : ' · ${v.sizeLabel}'}'
+                                      '${_voicePrefs.recent.contains(v.id) ? ' · Recent' : ''}',
+                                    ),
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap: () => _voicePrefs.toggleFavorite(v.id),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(4),
+                                    child: Icon(
+                                      _voicePrefs.isFavorite(v.id)
+                                          ? Icons.star
+                                          : Icons.star_border,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap:
+                                      (_busy ||
+                                          !widget.ttsService.voiceInstalled(v))
+                                      ? null
+                                      : () => _previewVoice(v),
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(6),
+                                    child: Icon(
+                                      Icons.play_circle_outline,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        selected: voice?.id == v.id,
-                        onSelected: _busy
-                            ? null
-                            : (_) => setState(() => _voice = v),
                       ),
                   ],
                 ),
@@ -284,6 +564,56 @@ class _SpeakScreenState extends State<SpeakScreen> {
                   label: '${_speed.toStringAsFixed(2)}×',
                   onChanged: _busy ? null : (v) => setState(() => _speed = v),
                 ),
+                Text(
+                  'Volume · အသံပမာဏ ${_volume.toStringAsFixed(2)}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                Slider(
+                  value: _volume,
+                  min: 0,
+                  max: 1.5,
+                  divisions: 30,
+                  onChanged: _busy ? null : (v) => setState(() => _volume = v),
+                ),
+                Text(
+                  'Sentence pause · နားချိန် ${_pauseMs.round()} ms',
+                  style: theme.textTheme.bodySmall,
+                ),
+                Slider(
+                  value: _pauseMs,
+                  min: 0,
+                  max: 2000,
+                  divisions: 40,
+                  onChanged: _busy ? null : (v) => setState(() => _pauseMs = v),
+                ),
+                Text(
+                  'Pitch · အသံနိမ့်မြင့် ${_pitch.toStringAsFixed(1)} semitones (DSP resample — duration changes too)',
+                  style: theme.textTheme.bodySmall,
+                ),
+                Slider(
+                  value: _pitch,
+                  min: -6,
+                  max: 6,
+                  divisions: 24,
+                  onChanged: _busy ? null : (v) => setState(() => _pitch = v),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.save),
+                      label: const Text('Save Project'),
+                      onPressed: _busy ? null : _saveProject,
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.folder_open),
+                      label: const Text('Open Project'),
+                      onPressed: _busy ? null : _openProjects,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 if (!installed && voice != null) ...[
                   Card(
                     child: Padding(
@@ -394,6 +724,29 @@ class _SpeakScreenState extends State<SpeakScreen> {
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                 ],
+                if (_segments.length > 1) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Segments · အပိုင်းများ (${_segments.length})',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  for (var i = 0; i < _segments.length; i++)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        _segments[i].text,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(formatMs(_segments[i].durationMs)),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.refresh),
+                        tooltip: 'Regenerate segment',
+                        onPressed: _busy ? null : () => _regenerateSegment(i),
+                      ),
+                    ),
+                ],
                 if (_result != null) ...[
                   const SizedBox(height: 16),
                   Wrap(
@@ -409,6 +762,11 @@ class _SpeakScreenState extends State<SpeakScreen> {
                         icon: const Icon(Icons.save_alt),
                         label: const Text('Export WAV'),
                         onPressed: _exportWav,
+                      ),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.audiotrack),
+                        label: const Text('Export MP3'),
+                        onPressed: _exportMp3,
                       ),
                       OutlinedButton.icon(
                         icon: const Icon(Icons.history),
