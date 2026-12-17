@@ -30,7 +30,7 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **v0.11.1 test build (one-tap update install).** A newer GitHub
+🚧 **v0.12.0 test build (Translation + Converter improvements).** A newer GitHub
 release tag offers Download & Install in-app: the platform asset
 downloads with progress and the system installer opens directly —
 on Android it installs over the old version, keeping downloaded

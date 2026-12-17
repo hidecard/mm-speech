@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.0 (test build, Translation + Converter improvements)
+
+- **Translation workspace**: dashboard Translation card now opens its
+  own screen — original/Myanmar side by side (stacked on phone),
+  paragraph or sentence mode, per-unit quality flag (Looks OK /
+  Check this), copy Myanmar/bilingual, bilingual TXT export, save to
+  history and recent translations. SMaLL-100 remains gist-level and
+  is labelled as such.
+- **Glossary protection**: custom-dictionary glossary section
+  (file format v3; pronunciation/corrections untouched) — protected
+  terms keep the user's Myanmar form exactly; if the model drops a
+  term it is reported, not hidden.
+- **Converter**: batch/file import (multiple .txt/.md, per-file
+  result + copy/export, combined export), mixed-encoding line
+  highlight (Zawgyi/Unicode/not-sure legend), before/after compare
+  (side by side on desktop), and a conversion report with line and
+  changed counts.
+
 ## 0.11.1 (test build, one-tap update install)
 
 - **One-tap update install**: when a newer GitHub release tag is
