@@ -343,6 +343,17 @@ log "building libass $LIBASS_VERSION (autotools, static)"
   make install
 )
 
+# Libtool bundles the absolute .a paths from LDFLAGS (the libc++
+# archives) as nested members of libass.a. lld then warns they are
+# "neither ET_REL" and ignores them, which breaks FFmpeg's libass
+# configure check. Strip any nested archive members; the real libc++
+# archives are linked explicitly at the FFmpeg link (EXTRA_LIBS).
+for member in $("$TC/bin/llvm-ar" t "$PREFIX/lib/libass.a" | grep '\.a$' || true); do
+  log "removing nested archive member $member from libass.a"
+  "$TC/bin/llvm-ar" d "$PREFIX/lib/libass.a" "$member"
+done
+"$TC/bin/llvm-ranlib" "$PREFIX/lib/libass.a"
+
 for pc in fribidi freetype2 harfbuzz libass; do
   pkg-config --exists "$pc" || die "pkg-config cannot find $pc in $PREFIX"
   # Guard the sysroot-prefixing bug (see cross file): every dep's
@@ -376,12 +387,15 @@ done
 #             transpose/hflip/vflip (phone-video autorotation),
 #             null/anull (graph plumbing).
 #   protocols file only. No network, no devices, no ffplay/ffprobe.
-EXTRA_LIBS="$STL_LIBS -lm -ldl -llog"
+# Explicit dep archives in link order (libass -> harfbuzz/freetype/
+# fribidi -> libc++) so FFmpeg's libass configure check and the final
+# link resolve even if pkg-config --static expansion is incomplete.
+EXTRA_LIBS="$PREFIX/lib/libass.a $PREFIX/lib/libharfbuzz.a $PREFIX/lib/libfreetype.a $PREFIX/lib/libfribidi.a $STL_LIBS -lm -ldl -llog"
 
 log "building FFmpeg $FFMPEG_VERSION (LGPL, libass, minimal)"
 (
   cd "$SRC/ffmpeg"
-  ./configure \
+  if ! ./configure \
     --prefix="$WORK_DIR/ffmpeg-out" \
     --target-os=android --arch=aarch64 --cpu=armv8-a \
     --enable-cross-compile \
@@ -411,7 +425,11 @@ log "building FFmpeg $FFMPEG_VERSION (LGPL, libass, minimal)"
     --enable-protocol=file \
     --extra-cflags="-fPIC -O2 -I$PREFIX/include" \
     --extra-ldflags="-L$PREFIX/lib -Wl,-z,max-page-size=16384" \
-    --extra-libs="$EXTRA_LIBS"
+    --extra-libs="$EXTRA_LIBS"; then
+    echo "== FFmpeg configure failed; libass section of ffbuild/config.log ==" >&2
+    grep -n -i -A 30 -B 5 'libass' ffbuild/config.log >&2 || tail -100 ffbuild/config.log >&2
+    exit 1
+  fi
   make -j "$JOBS"
 )
 
@@ -420,9 +438,13 @@ log "building FFmpeg $FFMPEG_VERSION (LGPL, libass, minimal)"
 # ffbuild/config*.h is the evidence (plus the configure log above).
 log "verifying FFmpeg config (subtitles/libass/mpeg4/aac, no GPL)"
 config_grep() {
-  grep -Rhs "^#define $1 $2\$" "$SRC/ffmpeg/ffbuild/config.h" \
-    "$SRC/ffmpeg/ffbuild/config_components.h" | grep -q . \
-    || die "FFmpeg config: expected '#define $1 $2'"
+  if ! grep -Rhs "^#define $1 $2\$" "$SRC/ffmpeg/ffbuild/config.h" \
+    "$SRC/ffmpeg/ffbuild/config_components.h" | grep -q .; then
+    echo "== libass section of ffbuild/config.log ==" >&2
+    grep -n -i -A 30 -B 5 'libass' "$SRC/ffmpeg/ffbuild/config.log" >&2 \
+      || tail -100 "$SRC/ffmpeg/ffbuild/config.log" >&2 || true
+    die "FFmpeg config: expected '#define $1 $2'"
+  fi
 }
 config_grep CONFIG_LIBASS 1
 config_grep CONFIG_SUBTITLES_FILTER 1
