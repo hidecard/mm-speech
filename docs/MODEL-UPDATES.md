@@ -1,10 +1,18 @@
 # Additional model options + model-update design
 
-Research only, verified 2026-12-17 against live sources (Hugging Face API
-tree/LFS metadata, model cards, GitHub releases API). Nothing in this
-document is in the catalog yet; the ready-to-paste Dart entries at the
-bottom are proposals for the catalog owner to add (with the Rust mirror
-in `rust_core/src/catalog.rs`) after the checks noted per pack.
+Research verified 2026-12-17 against live sources (Hugging Face API
+tree/LFS metadata, model cards, GitHub releases API).
+
+**Status (v0.11.0): implemented.** Whisper-small packs are in the
+Dart + Rust catalogs (licence labelled exactly as section 1 states),
+Nara URLs are pinned to the section 2 revision, the whisper-base
+licence label is corrected, and the section 5 remote-catalog design
+is built: `models/catalog.json` (schema 1, catalog v2, regenerated
+by `tool/generate_model_catalog.dart`), validated fetch/cache/merge
+with opt-out, installed-manifest sidecar, and update/repair/new
+badges. Still unverified, as noted below: on-device RTF/RAM/heat and
+the accuracy gain for whisper-small — the UI states this. The
+ready-to-paste entries at the bottom remain as the research record.
 
 Existing catalog: 12 packs in `lib/core/model_catalog.dart` /
 `rust_core/src/catalog.rs` — freecoco fp16 + vocab, 4 Nara Mini v1

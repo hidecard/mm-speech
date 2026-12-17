@@ -11,8 +11,10 @@ per-use fee.
    Korean, Thai, or Auto-detect.
 2. Pick an audio/video file. WAV is decoded directly; MP3/video and
    other compressed formats use the existing FFmpeg extraction path.
-3. Myanmar audio uses freecoco. Other languages use Whisper-base int8
-   and produce an original transcript plus timed segments.
+3. Myanmar audio uses freecoco. Other languages use Whisper int8
+   (Base or the optional Small quality pack, picker in Transcribe
+   and Batch, choice persisted) and produce an original transcript
+   plus timed segments.
 4. If the result is not Myanmar, choose **Translate to Myanmar**.
    SMaLL-100 translates each timed segment directly into Burmese.
 5. Export original or Myanmar TXT/SRT/VTT separately. Video burn-in
@@ -24,7 +26,8 @@ per-use fee.
 
 | Feature | Model | Download | Licence | Notes |
 | --- | --- | ---: | --- | --- |
-| Other-language ASR | Whisper-base int8 ONNX | 77,931,213 B (77.9 MB) | MIT weights; Apache-2.0 ONNX export | English, Chinese, Japanese, Korean, Thai, auto-detect. Not used for Burmese. |
+| Other-language ASR | Whisper-base int8 ONNX | 77,931,213 B (77.9 MB) | Apache-2.0 weights and ONNX export (both cards verified 2026-12-17; earlier MIT label corrected) | English, Chinese, Japanese, Korean, Thai, auto-detect. Not used for Burmese. |
+| Other-language ASR (quality) | Whisper-small int8 ONNX | 249,077,005 B new (250,113,589 B with shared vocab) | Apache-2.0 weights; ONNX export repo states no licence (flagged in THIRD_PARTY_NOTICES.md) | Optional since v0.11.0. Accuracy gain and phone speed/RAM not yet measured. Not used for Burmese. |
 | Translation to Myanmar | SMaLL-100 ONNX | 614,866,478 B (614.9 MB) | MIT | Direct source → Myanmar; beam width 4. Gist-level Burmese. |
 
 Both model sets are catalog packs with pinned Hugging Face revisions,
@@ -33,15 +36,18 @@ exact byte sizes, and SHA-256 verification before installation.
 Pinned revisions:
 
 - Whisper-base: `27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c`
+- Whisper-small: `36050c46d777d46dc4b5f43f6d90574fc38f8732` (shares the base `whisper-vocab` pack; vocab.json is byte-identical)
 - SMaLL-100: `5c2c73ac70bee9c58f5a7ac5e84a36bee25db8ee`
 
 ## Quality limits
 
 - Whisper-base is the smallest practical multilingual option that
   covers all five requested languages in one permissively licensed
-  model. English is strongest; Chinese and Thai can be rough. A
-  Whisper-small quality pack (about 251.6 MB int8) is a possible later
-  option using the same engine path.
+  model. English is strongest; Chinese and Thai can be rough. The
+  Whisper-small quality pack shipped in v0.11.0 (250.1 MB with
+  vocab) on the same engine path; its accuracy gain in Mm Speech
+  and its phone speed/RAM/heat are not measured yet, and the UI
+  says so.
 - SMaLL-100 was chosen because it is MIT-licensed, direct to Myanmar,
   and runnable in the existing Rust ONNX Runtime core. Expect
   gist-level Burmese, not publication-quality translation. Check names,
