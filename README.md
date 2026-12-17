@@ -30,8 +30,11 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **v0.7.0 test build (Smart Pronunciation Engine + dashboard +
-Model Manager).** *Your Language. Your Voice. Your Privacy.*
+🚧 **v0.8.0 test build (Subtitle Studio).** Segment editor with
+timeline, dual Original/Myanmar editing, style presets, ASS export
+and styled burn-in with progress/cancel; video preview on
+Android/macOS, style preview on Windows/Linux. Previous: v0.7.0
+Smart Pronunciation Engine + dashboard + Model Manager. *Your Language. Your Voice. Your Privacy.*
 Speak now reads English/tech words in Myanmar phonetics
 (Hello = ဟဲလို, JavaScript = ဂျာဗားစခရစ်) with Auto/Myanmar
 Phonetic/Original/Custom modes, a custom dictionary

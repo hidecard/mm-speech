@@ -1,7 +1,7 @@
 name: mm_speech
 description: "Mm Speech — free offline Burmese language toolkit (dictation, transcription + subtitles, AI voice, Zawgyi/Unicode) for Android, Windows, macOS and Linux. Flutter UI + Rust core, on-device models, no API."
 publish_to: 'none'
-version: 0.7.0+9
+version: 0.8.0+10
 
 environment:
   sdk: ^3.9.2
@@ -24,6 +24,9 @@ dependencies:
   # Audio/video file picking + export save dialogs (Mm Cut-proven pin).
   file_picker: 11.0.3
   audioplayers: 6.7.1
+  # Video preview in Subtitle Studio (Android/macOS; Windows/Linux
+  # fall back to the style preview box — no official plugin there).
+  video_player: 2.10.1
 
 dev_dependencies:
   flutter_test:

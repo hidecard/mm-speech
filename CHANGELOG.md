@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0 (test build, Subtitle Studio)
+
+- **Subtitle Studio** workspace (dashboard + from Transcribe
+  result): edit segment text and start/end times, split/merge,
+  add/delete, search + batch replace, dual Original/Myanmar
+  side-by-side editing, proportional timeline with tap-to-select.
+- **Style**: presets (Default/TikTok bold/Clean white/Top banner/
+  Large readable), font size, text/background color, background
+  opacity, position, alignment, bold — carried into ASS export and
+  burn-in `force_style`.
+- **Export** SRT/VTT/ASS/TXT; styled burn-in with real progress
+  and cancel.
+- **Video preview** on Android/macOS (video_player); Windows/Linux
+  show an honest style-preview box (no official plugin there) —
+  burn-in still applies the chosen style.
+- Responsive editor: side-by-side preview/style on wide screens,
+  stacked on phone; goldens at 360/768/1280 light+dark.
+
 ## 0.7.0 (test build, Smart Pronunciation Engine + dashboard + Model Manager)
 
 - **Smart Pronunciation Engine (P0)**: English/tech words in mixed
