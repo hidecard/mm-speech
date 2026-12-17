@@ -59,7 +59,7 @@ android {
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
-                storeFile = java.io.File(releaseKeystorePath!!)
+                storeFile = file(releaseKeystorePath!!)
                 storePassword = releaseKeystorePassword
                 storeType = "PKCS12"
                 keyAlias = releaseKeyAlias
