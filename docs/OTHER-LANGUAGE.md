@@ -1,0 +1,61 @@
+# Other-language transcription and Myanmar translation
+
+Smith requested this on 2026-12-17: upload a video or MP3 in another
+language and convert it to Myanmar. The v0.6.0 slice keeps everything
+on-device after model download; there is no cloud API, account, or
+per-use fee.
+
+## Flow
+
+1. In **Transcribe**, choose Myanmar, English, Chinese, Japanese,
+   Korean, Thai, or Auto-detect.
+2. Pick an audio/video file. WAV is decoded directly; MP3/video and
+   other compressed formats use the existing FFmpeg extraction path.
+3. Myanmar audio uses freecoco. Other languages use Whisper-base int8
+   and produce an original transcript plus timed segments.
+4. If the result is not Myanmar, choose **Translate to Myanmar**.
+   SMaLL-100 translates each timed segment directly into Burmese.
+5. Export original or Myanmar TXT/SRT/VTT separately. Video burn-in
+   uses Myanmar segments when a translation exists; otherwise it uses
+   the original segments. History saves Myanmar text/segments when
+   available.
+
+## Models and licences
+
+| Feature | Model | Download | Licence | Notes |
+| --- | --- | ---: | --- | --- |
+| Other-language ASR | Whisper-base int8 ONNX | 77,931,213 B (77.9 MB) | MIT weights; Apache-2.0 ONNX export | English, Chinese, Japanese, Korean, Thai, auto-detect. Not used for Burmese. |
+| Translation to Myanmar | SMaLL-100 ONNX | 614,866,478 B (614.9 MB) | MIT | Direct source → Myanmar; beam width 4. Gist-level Burmese. |
+
+Both model sets are catalog packs with pinned Hugging Face revisions,
+exact byte sizes, and SHA-256 verification before installation.
+
+Pinned revisions:
+
+- Whisper-base: `27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c`
+- SMaLL-100: `5c2c73ac70bee9c58f5a7ac5e84a36bee25db8ee`
+
+## Quality limits
+
+- Whisper-base is the smallest practical multilingual option that
+  covers all five requested languages in one permissively licensed
+  model. English is strongest; Chinese and Thai can be rough. A
+  Whisper-small quality pack (about 251.6 MB int8) is a possible later
+  option using the same engine path.
+- SMaLL-100 was chosen because it is MIT-licensed, direct to Myanmar,
+  and runnable in the existing Rust ONNX Runtime core. Expect
+  gist-level Burmese, not publication-quality translation. Check names,
+  numbers, negation, and technical terms.
+- NLLB-200 was not shipped because its weights are CC BY-NC-4.0.
+  Opus-MT has no usable English→Myanmar model. Tencent Hy-MT3 GGUF may
+  offer better Burmese quality under Apache-2.0, but it is about
+  1.35 GB and would require a second llama.cpp runtime; that remains
+  an owner decision, not part of v0.6.0.
+
+## Verification status
+
+Local desktop proof covers the quantized Whisper JFK English smoke,
+SMaLL-100 English→Myanmar smoke, Flutter analysis/tests/goldens, and
+Rust pure/feature compilation. Phone speed, memory, heat, real
+MP3/video extraction into Whisper, the 614.9 MB phone download, and
+Myanmar subtitle burn-in still need real-device testing.
