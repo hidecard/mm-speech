@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": 2,
-  "generatedAt": "2026-12-17T10:43:06.409007Z",
+  "catalogVersion": 3,
+  "generatedAt": "2026-12-17T15:20:22.274710Z",
   "packs": [
     {
       "id": "freecoco-asr-fp16",
@@ -118,7 +118,7 @@
     {
       "id": "whisper-vocab",
       "version": 1,
-      "versionLabel": "Whisper vocabulary · shared by base and small",
+      "versionLabel": "Whisper vocabulary · shared by tiny, base and small",
       "engine": "whisper",
       "minAppVersion": "0.6.0",
       "name": "Whisper multilingual vocabulary",
@@ -156,6 +156,34 @@
       "license": "Apache-2.0 (weights; ONNX export repo states no licence)",
       "attribution": "Whisper by OpenAI (Apache-2.0 model card), int8 ONNX export by onnx-community (export repo states no licence of its own)",
       "downloadUrl": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/decoder_model_merged_quantized.onnx"
+    },
+    {
+      "id": "whisper-tiny-encoder",
+      "version": 1,
+      "versionLabel": "Whisper tiny int8 · pinned revision",
+      "engine": "whisper",
+      "minAppVersion": "1.0.1",
+      "name": "Other-language speech recognition, fast — Whisper tiny encoder (int8)",
+      "purpose": "Transcribe English/Chinese/Japanese/Korean/Thai audio/video, fastest, lower accuracy than base",
+      "sizeBytes": 10124990,
+      "sha256": "2af4a414ca47aa30f61246017e5fe82b0a8d229281d1255ba666a2a7f6b84d19",
+      "license": "Apache-2.0 (weights; ONNX export repo states no licence)",
+      "attribution": "Whisper by OpenAI (Apache-2.0 model card), int8 ONNX export by onnx-community (export repo states no licence of its own)",
+      "downloadUrl": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/encoder_model_quantized.onnx"
+    },
+    {
+      "id": "whisper-tiny-decoder",
+      "version": 1,
+      "versionLabel": "Whisper tiny int8 · pinned revision",
+      "engine": "whisper",
+      "minAppVersion": "1.0.1",
+      "name": "Other-language speech recognition, fast — Whisper tiny decoder (int8)",
+      "purpose": "Transcribe English/Chinese/Japanese/Korean/Thai audio/video, fastest, lower accuracy than base",
+      "sizeBytes": 30719241,
+      "sha256": "25e807a962b6349356d0ea5d0dfe530b7e5bf0e2a484aeca0359d03143faddd3",
+      "license": "Apache-2.0 (weights; ONNX export repo states no licence)",
+      "attribution": "Whisper by OpenAI (Apache-2.0 model card), int8 ONNX export by onnx-community (export repo states no licence of its own)",
+      "downloadUrl": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/decoder_model_merged_quantized.onnx"
     },
     {
       "id": "small100-encoder",
