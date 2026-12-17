@@ -41,7 +41,7 @@ no telemetry.
 | v0.10.0 | Batch Transcription + Audio Tools (trim/merge/convert/speed, waveform) |
 | v0.11.0 | Model Manager advanced (updates, compatibility, shared processing engine, job queue) |
 | v0.12.0 | Translation Workspace + Converter upgrades (side-by-side, quality indicator, document/batch conversion, mixed-encoding highlight) |
-| v1.0.0 | Stability + Performance + Cross-platform Release (signing, installers, auto-update) |
+| v1.0.0 | **Stability release done (audit fixes, guards, temp cleanup); signing/installers owner-gated, real-device regression owed** |
 
 ## Smart Pronunciation Engine (v0.7.0)
 
@@ -70,7 +70,7 @@ free.
 - [ ] Model loading and background processing OK on Android
 - [ ] All features work fully offline
 - [ ] Myanmar Unicode rendering correct everywhere
-- [ ] Long-audio processing without memory problems
-- [ ] Interrupted model downloads resume
+- [x] Long-audio guards (4h cap, rate/channel validation) — device memory proof owed
+- [x] Interrupted model downloads resume
 - [ ] All FFmpeg exports work
 - [ ] Installer, signing and auto-update in place
