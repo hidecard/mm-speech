@@ -76,7 +76,7 @@ void main() {
     expect(find.text('No projects yet'), findsOneWidget);
 
     // Nothing installed: every group reports its real pack count
-    // (freecoco 2, whisper 5 = base pair + small pair + shared vocab,
+    // (freecoco 2, whisper 7 = tiny + base + small pairs + shared vocab,
     // small100 3, nara 4).
     expect(find.text('MODEL STATUS'), findsOneWidget);
     for (final label in [
@@ -89,7 +89,7 @@ void main() {
     }
     expect(find.text('Not downloaded (0/2)'), findsOneWidget);
     expect(find.text('Not downloaded (0/3)'), findsOneWidget);
-    expect(find.text('Not downloaded (0/5)'), findsOneWidget);
+    expect(find.text('Not downloaded (0/7)'), findsOneWidget);
     expect(find.text('Not downloaded (0/4)'), findsOneWidget);
     expect(find.text('Ready'), findsNothing);
     expect(find.text('Models'), findsOneWidget);
@@ -268,14 +268,15 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('77.9 MB'), findsWidgets);
-    // Base/Small picker is offered for other languages.
+    // Tiny/Base/Small picker is offered for other languages.
+    expect(find.text('Whisper Tiny · fast'), findsOneWidget);
     expect(find.text('Whisper Base'), findsOneWidget);
     expect(find.text('Whisper Small · quality'), findsOneWidget);
     expect(find.textContaining('Whisper base encoder'), findsOneWidget);
   });
 
   test('catalog carries whisper and small100 packs with pinned totals', () {
-    expect(fallbackCatalog.length, 14);
+    expect(fallbackCatalog.length, 16);
     int totalOf(List<String> ids) => fallbackCatalog
         .where((p) => ids.contains(p.id))
         .fold(0, (sum, p) => sum + p.sizeBytes);
@@ -299,6 +300,15 @@ void main() {
         'whisper-vocab',
       ]),
       250113589,
+    );
+    expect(totalOf(['whisper-tiny-encoder', 'whisper-tiny-decoder']), 40844231);
+    expect(
+      totalOf([
+        'whisper-tiny-encoder',
+        'whisper-tiny-decoder',
+        'whisper-vocab',
+      ]),
+      41880815,
     );
     final small100 = fallbackCatalog
         .where((p) => p.id.startsWith('small100-'))

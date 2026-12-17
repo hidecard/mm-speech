@@ -64,7 +64,7 @@ void main() {
       );
       expect(
         labelFor('whisper-vocab'),
-        'Whisper vocabulary · shared by base and small',
+        'Whisper vocabulary · shared by tiny, base and small',
       );
       expect(labelFor('small100-encoder'), 'SMaLL-100 int8 · pinned revision');
       expect(labelFor('mystery-pack'), 'Unversioned catalog pack');

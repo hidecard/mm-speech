@@ -463,7 +463,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.textContaining('model catalog v2'), findsWidgets);
+      expect(find.textContaining('model catalog v3'), findsWidgets);
       expect(find.text('Check model catalog automatically'), findsOneWidget);
       expect(find.textContaining('Check for model updates'), findsOneWidget);
       // Small packs are listed with the honest licence label.
