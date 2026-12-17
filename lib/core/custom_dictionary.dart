@@ -50,6 +50,38 @@ class CustomDictionaryStore extends ChangeNotifier {
   /// Keyed by lowercase word.
   final Map<String, CustomDictionaryEntry> _entries = {};
 
+  /// Dictation corrections (heard → correct), separate section of
+  /// the same file: names/tech terms the ASR mishears. Keyed by
+  /// lowercase heard-form.
+  final Map<String, CustomDictionaryEntry> _corrections = {};
+
+  List<CustomDictionaryEntry> get corrections {
+    final list = _corrections.values.toList()
+      ..sort((a, b) => a.word.toLowerCase().compareTo(b.word.toLowerCase()));
+    return List.unmodifiable(list);
+  }
+
+  /// Plain heard → correct map for dictation post-processing.
+  Map<String, String> get correctionsMap => {
+    for (final e in _corrections.values) e.word: e.reading,
+  };
+
+  Future<void> upsertCorrection(String heard, String correct) async {
+    final entry = _validated(heard, correct);
+    _corrections[entry.word.toLowerCase()] = entry;
+    await _save();
+    notifyListeners();
+  }
+
+  Future<bool> removeCorrection(String heard) async {
+    final removed = _corrections.remove(heard.trim().toLowerCase()) != null;
+    if (removed) {
+      await _save();
+      notifyListeners();
+    }
+    return removed;
+  }
+
   /// All entries, sorted by word (case-insensitive).
   List<CustomDictionaryEntry> get entries {
     final list = _entries.values.toList()
@@ -87,10 +119,19 @@ class CustomDictionaryStore extends ChangeNotifier {
   Future<void> load() async {
     try {
       if (await file.exists()) {
-        _replaceAll(parseDictionaryJson(await file.readAsString()));
+        final raw = await file.readAsString();
+        _replaceAll(parseDictionaryJson(raw));
+        _corrections
+          ..clear()
+          ..addEntries(
+            parseCorrectionsJson(
+              raw,
+            ).map((e) => MapEntry(e.word.toLowerCase(), e)),
+          );
       }
     } catch (_) {
       _entries.clear();
+      _corrections.clear();
     }
     notifyListeners();
   }
@@ -140,9 +181,26 @@ class CustomDictionaryStore extends ChangeNotifier {
 
   /// Pretty JSON for sharing/backup:
   /// `{"version":1,"entries":[{"word":"Hello","reading":"ဟဲလို"}]}`.
-  String exportJson() => const JsonEncoder.withIndent(
-    '  ',
-  ).convert({'version': 1, 'entries': entries.map((e) => e.toJson()).toList()});
+  String exportJson() => const JsonEncoder.withIndent('  ').convert({
+    'version': 2,
+    'entries': entries.map((e) => e.toJson()).toList(),
+    'corrections': corrections.map((e) => e.toJson()).toList(),
+  });
+
+  /// Corrections from a v2 file; empty for v1/other shapes.
+  static List<CustomDictionaryEntry> parseCorrectionsJson(String json) {
+    try {
+      final decoded = jsonDecode(json);
+      if (decoded is Map<String, dynamic> && decoded['corrections'] is List) {
+        return parseDictionaryJson(
+          jsonEncode({'entries': decoded['corrections']}),
+        );
+      }
+    } catch (_) {
+      // Corrections are optional; a bad section never blocks load.
+    }
+    return const [];
+  }
 
   /// Import [json] (the [exportJson] shape, a bare list of entries,
   /// or a plain `{"Hello":"ဟဲလို"}` map). Merges into the current
@@ -152,7 +210,13 @@ class CustomDictionaryStore extends ChangeNotifier {
   /// unchanged.
   Future<int> importJson(String json, {bool replace = false}) async {
     final parsed = parseDictionaryJson(json);
-    if (replace) _entries.clear();
+    if (replace) {
+      _entries.clear();
+      _corrections.clear();
+    }
+    for (final entry in parseCorrectionsJson(json)) {
+      _corrections[entry.word.toLowerCase()] = entry;
+    }
     for (final entry in parsed) {
       _entries[entry.word.toLowerCase()] = entry;
     }
