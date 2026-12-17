@@ -18,12 +18,29 @@ class AsrResult {
     required this.text,
     required this.segments,
     required this.durationMs,
+    this.language = 'my',
   });
 
   final String text;
   final List<HistorySegment> segments;
   final int durationMs;
+
+  /// Language code of the transcript (`my` for freecoco Burmese;
+  /// en/zh/ja/ko/th/other for Whisper other-language).
+  final String language;
 }
+
+/// Source-language choices for Transcribe. `my` runs freecoco;
+/// the rest run Whisper-base; `auto` lets Whisper detect.
+const List<(String, String)> transcribeLanguages = [
+  ('my', 'Myanmar · မြန်မာ'),
+  ('en', 'English'),
+  ('zh', '中文 Chinese'),
+  ('ja', '日本語 Japanese'),
+  ('ko', '한국어 Korean'),
+  ('th', 'ไทย Thai'),
+  ('auto', 'Auto-detect · အလိုအလျောက်'),
+];
 
 class AsrService {
   AsrService({required this.modelManager, required this.appDir});
@@ -103,6 +120,74 @@ class AsrService {
       wavPath: wavPath,
     );
     return _convert(t);
+  }
+
+  // ---- Whisper other-language packs ----
+
+  List<ModelPack> get whisperPacks => [
+    for (final id in [
+      'whisper-base-encoder',
+      'whisper-base-decoder',
+      'whisper-vocab',
+    ])
+      modelManager.catalog.firstWhere((p) => p.id == id),
+  ];
+
+  bool get whisperInstalled => whisperPacks.every(
+    (p) => modelManager.stateOf(p) == ModelState.installed,
+  );
+
+  List<ModelPack> get whisperMissingPacks => [
+    for (final pack in whisperPacks)
+      if (modelManager.stateOf(pack) != ModelState.installed) pack,
+  ];
+
+  /// Total download size of the Whisper packs (77.9 MB).
+  int get whisperTotalSizeBytes =>
+      whisperPacks.fold(0, (sum, p) => sum + p.sizeBytes);
+
+  String _whisperPath(String id) =>
+      modelManager.fileFor(whisperPacks.firstWhere((p) => p.id == id)).path;
+
+  /// Transcribe a WAV file in another language (`language`:
+  /// en/zh/ja/ko/th/auto) with Whisper-base int8.
+  Future<AsrResult> transcribeWhisperWavFile(
+    String wavPath,
+    String language,
+  ) async {
+    if (!rustCoreReady) {
+      throw StateError(
+        'Rust core is not loaded, so the ASR engine cannot run. '
+        'Init error: ${rustCoreError ?? 'unknown'}',
+      );
+    }
+    if (!whisperInstalled) {
+      throw StateError(
+        'Other-language speech model is not installed yet. '
+        'Download it in Models first.',
+      );
+    }
+    final t = await rust_api.transcribeWhisperWavFile(
+      encoderPath: _whisperPath('whisper-base-encoder'),
+      decoderPath: _whisperPath('whisper-base-decoder'),
+      vocabPath: _whisperPath('whisper-vocab'),
+      wavPath: wavPath,
+      language: language,
+    );
+    return AsrResult(
+      text: t.text,
+      segments: t.segments
+          .map(
+            (s) => HistorySegment(
+              startMs: s.startMs,
+              endMs: s.endMs,
+              text: s.text,
+            ),
+          )
+          .toList(),
+      durationMs: t.durationMs,
+      language: t.language,
+    );
   }
 
   /// Absolute FFmpeg path, or empty when none is available.

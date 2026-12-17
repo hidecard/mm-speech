@@ -149,4 +149,80 @@ const List<ModelPack> fallbackCatalog = [
     downloadUrl:
         'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-htet-myat.nara',
   ),
+  // Whisper-base int8 (v0.6.0 other-language Transcribe). Mirror of
+  // catalog.rs; pinned HF revision, hashes verified 2026-12-17.
+  ModelPack(
+    id: 'whisper-base-encoder',
+    name: 'Other-language speech recognition — Whisper base encoder (int8)',
+    purpose: 'Transcribe English/Chinese/Japanese/Korean/Thai audio/video',
+    sizeBytes: 23201314,
+    sha256: '5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46',
+    license: 'MIT (weights) / Apache-2.0 (ONNX export)',
+    attribution:
+        'Whisper by OpenAI (MIT), int8 ONNX export by onnx-community (Apache-2.0)',
+    downloadUrl:
+        'https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/encoder_model_quantized.onnx',
+  ),
+  ModelPack(
+    id: 'whisper-base-decoder',
+    name: 'Other-language speech recognition — Whisper base decoder (int8)',
+    purpose: 'Transcribe English/Chinese/Japanese/Korean/Thai audio/video',
+    sizeBytes: 53693315,
+    sha256: 'fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b',
+    license: 'MIT (weights) / Apache-2.0 (ONNX export)',
+    attribution:
+        'Whisper by OpenAI (MIT), int8 ONNX export by onnx-community (Apache-2.0)',
+    downloadUrl:
+        'https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/decoder_model_merged_quantized.onnx',
+  ),
+  ModelPack(
+    id: 'whisper-vocab',
+    name: 'Whisper multilingual vocabulary',
+    purpose: 'Decoding vocabulary for other-language transcription',
+    sizeBytes: 1036584,
+    sha256: '50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a',
+    license: 'MIT (weights) / Apache-2.0 (ONNX export)',
+    attribution:
+        'Whisper by OpenAI (MIT), ONNX export by onnx-community (Apache-2.0)',
+    downloadUrl:
+        'https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/vocab.json',
+  ),
+  // SMaLL-100 int8 (v0.6.0 translate into Myanmar, MIT). Mirror of
+  // catalog.rs; pinned HF revision, hashes verified 2026-12-17.
+  ModelPack(
+    id: 'small100-encoder',
+    name: 'Translate to Myanmar — SMaLL-100 encoder (int8)',
+    purpose: 'Translate other-language transcripts/subtitles into Myanmar',
+    sizeBytes: 287317499,
+    sha256: 'a130f553106646e56c1908094074f354353c45d86b3e8d222b037784035e6dcd',
+    license: 'MIT',
+    attribution:
+        'SMaLL-100 by Alireza Mohammadshahi et al. (MIT), int8 ONNX export by casawolice (MIT)',
+    downloadUrl:
+        'https://huggingface.co/casawolice/small100-onnx/resolve/5c2c73ac70bee9c58f5a7ac5e84a36bee25db8ee/onnx/encoder_model.onnx',
+  ),
+  ModelPack(
+    id: 'small100-decoder',
+    name: 'Translate to Myanmar — SMaLL-100 decoder (int8)',
+    purpose: 'Translate other-language transcripts/subtitles into Myanmar',
+    sizeBytes: 321741340,
+    sha256: 'f966ce4f1f484c2307dc007ef0beadc3a1651220c1ff9b33ea8dddbce468a4b0',
+    license: 'MIT',
+    attribution:
+        'SMaLL-100 by Alireza Mohammadshahi et al. (MIT), int8 ONNX export by casawolice (MIT)',
+    downloadUrl:
+        'https://huggingface.co/casawolice/small100-onnx/resolve/5c2c73ac70bee9c58f5a7ac5e84a36bee25db8ee/onnx/decoder_model_merged.onnx',
+  ),
+  ModelPack(
+    id: 'small100-tokenizer',
+    name: 'SMaLL-100 tokenizer',
+    purpose: 'Tokenization for translation into Myanmar',
+    sizeBytes: 5807639,
+    sha256: 'e4fb8024a6278640a0e4a2f813e4ed4e0b531cadb12a54e10283a2ed5faf6bf3',
+    license: 'MIT',
+    attribution:
+        'SMaLL-100 by Alireza Mohammadshahi et al. (MIT), ONNX export by casawolice (MIT)',
+    downloadUrl:
+        'https://huggingface.co/casawolice/small100-onnx/resolve/5c2c73ac70bee9c58f5a7ac5e84a36bee25db8ee/tokenizer.json',
+  ),
 ];
