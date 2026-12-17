@@ -6,6 +6,7 @@
 library;
 
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../src/rust/api.dart' as rust_api;
@@ -117,6 +118,57 @@ Uint8List wrapWavPcm16(Uint8List pcm, int sampleRate) {
   return out.toBytes();
 }
 
+/// Apply volume gain (0–1.5) to PCM16, clamped.
+Uint8List applyVolumePcm16(Uint8List pcm, double volume) {
+  if (volume == 1.0) return pcm;
+  final view = ByteData.sublistView(pcm);
+  final out = Uint8List(pcm.length);
+  final ov = ByteData.sublistView(out);
+  for (var i = 0; i + 1 < pcm.length; i += 2) {
+    final v = (view.getInt16(i, Endian.little) * volume).round().clamp(
+      -32768,
+      32767,
+    );
+    ov.setInt16(i, v, Endian.little);
+  }
+  return out;
+}
+
+/// Pitch shift by resampling (linear interpolation). Honest limit:
+/// duration changes inversely with pitch (like tape speed) — the
+/// Nara model has no pitch parameter, so this is DSP, not model pitch.
+Uint8List pitchShiftPcm16(Uint8List pcm, double semitones) {
+  if (semitones == 0) return pcm;
+  final ratio = math.pow(2, semitones / 12).toDouble();
+  final n = pcm.length ~/ 2;
+  final outN = (n / ratio).floor();
+  final view = ByteData.sublistView(pcm);
+  final out = Uint8List(outN * 2);
+  final ov = ByteData.sublistView(out);
+  for (var i = 0; i < outN; i++) {
+    final pos = i * ratio;
+    final i0 = pos.floor().clamp(0, n - 1);
+    final i1 = (i0 + 1).clamp(0, n - 1);
+    final frac = pos - i0;
+    final v =
+        view.getInt16(i0 * 2, Endian.little) * (1 - frac) +
+        view.getInt16(i1 * 2, Endian.little) * frac;
+    ov.setInt16(i * 2, v.round().clamp(-32768, 32767), Endian.little);
+  }
+  return out;
+}
+
+class TtsSegmentResult {
+  const TtsSegmentResult({
+    required this.text,
+    required this.wavFile,
+    required this.durationMs,
+  });
+  final String text;
+  final File wavFile;
+  final int durationMs;
+}
+
 class TtsService {
   TtsService({required this.modelManager, required this.workDir});
 
@@ -136,16 +188,7 @@ class TtsService {
 
   void cancel() => _cancelRequested = true;
 
-  /// Synthesize [text] with [voice] at [speed] (0.5–2.0, duration
-  /// scaling). [onProgress] reports (doneChunks, totalChunks).
-  /// Throws StateError with an honest message on any failure; a
-  /// cancelled run throws StateError('cancelled').
-  Future<TtsResult> synthesize({
-    required ModelPack voice,
-    required String text,
-    required double speed,
-    void Function(int done, int total)? onProgress,
-  }) async {
+  void _checkReady(ModelPack voice) {
     if (!rustCoreReady) {
       throw StateError(
         'Rust core is not loaded, so the TTS engine cannot run. '
@@ -157,41 +200,127 @@ class TtsService {
         'Voice "${voice.name}" is not installed yet. Download it in Models first.',
       );
     }
-    final chunks = splitSpeechChunks(text);
-    if (chunks.isEmpty) throw StateError('Text is empty.');
-    _cancelRequested = false;
+  }
+
+  /// Synthesize one segment; volume/pitch DSP applied to its PCM.
+  Future<TtsSegmentResult> synthesizeSegment({
+    required ModelPack voice,
+    required String text,
+    required double speed,
+    double volume = 1.0,
+    double pitchSemitones = 0,
+  }) async {
+    _checkReady(voice);
+    final dir = Directory('${workDir.path}/speak/segments');
+    await dir.create(recursive: true);
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final raw = File('${dir.path}/seg-$stamp.wav');
+    final result = await rust_api.synthesizeToWav(
+      packagePath: modelManager.fileFor(voice).path,
+      text: text,
+      speed: speed,
+      outputWavPath: raw.path,
+    );
+    var pcm = wavPcmData(await raw.readAsBytes());
+    pcm = applyVolumePcm16(pitchShiftPcm16(pcm, pitchSemitones), volume);
+    await raw.writeAsBytes(wrapWavPcm16(pcm, result.sampleRate), flush: true);
+    final ms = (pcm.length ~/ 2) * 1000 ~/ result.sampleRate;
+    return TtsSegmentResult(text: text, wavFile: raw, durationMs: ms);
+  }
+
+  /// Concatenate segment WAVs with [pauseMs] silence between them.
+  Future<TtsResult> concatenateSegments(
+    List<TtsSegmentResult> segments, {
+    int pauseMs = 200,
+  }) async {
+    if (segments.isEmpty) throw StateError('No segments.');
     final dir = Directory('${workDir.path}/speak');
     await dir.create(recursive: true);
-    final stamp = DateTime.now().millisecondsSinceEpoch;
     final pcm = BytesBuilder();
-    var sampleRate = 24000;
     var totalMs = 0;
-    for (var i = 0; i < chunks.length; i++) {
-      if (_cancelRequested) throw StateError('cancelled');
-      final chunkFile = File('${dir.path}/chunk-$stamp-$i.wav');
-      final result = await rust_api.synthesizeToWav(
-        packagePath: modelManager.fileFor(voice).path,
-        text: chunks[i],
-        speed: speed,
-        outputWavPath: chunkFile.path,
-      );
-      sampleRate = result.sampleRate;
-      if (i > 0) {
-        // 0.2 s silence between chunks.
-        pcm.add(Uint8List(sampleRate ~/ 5 * 2));
-        totalMs += 200;
+    const sampleRate = 24000;
+    for (var i = 0; i < segments.length; i++) {
+      if (i > 0 && pauseMs > 0) {
+        pcm.add(Uint8List(sampleRate * pauseMs ~/ 1000 * 2));
+        totalMs += pauseMs;
       }
-      pcm.add(wavPcmData(await chunkFile.readAsBytes()));
-      totalMs += result.durationMs.toInt();
-      await chunkFile.delete().catchError((_) => chunkFile);
-      onProgress?.call(i + 1, chunks.length);
+      pcm.add(wavPcmData(await segments[i].wavFile.readAsBytes()));
+      totalMs += segments[i].durationMs;
     }
-    if (_cancelRequested) throw StateError('cancelled');
-    final outFile = File('${dir.path}/speak-$stamp.wav');
-    await outFile.writeAsBytes(
+    final out = File(
+      '${dir.path}/speak-${DateTime.now().millisecondsSinceEpoch}.wav',
+    );
+    await out.writeAsBytes(
       wrapWavPcm16(pcm.toBytes(), sampleRate),
       flush: true,
     );
-    return TtsResult(wavFile: outFile, durationMs: totalMs);
+    return TtsResult(wavFile: out, durationMs: totalMs);
+  }
+
+  /// Synthesize [text] (long text segmented automatically) with
+  /// progress + cancel between segments.
+  Future<TtsResult> synthesize({
+    required ModelPack voice,
+    required String text,
+    required double speed,
+    double volume = 1.0,
+    int pauseMs = 200,
+    double pitchSemitones = 0,
+    void Function(int done, int total)? onProgress,
+    void Function(List<TtsSegmentResult> segments)? onSegments,
+  }) async {
+    _checkReady(voice);
+    final chunks = splitSpeechChunks(text);
+    if (chunks.isEmpty) throw StateError('Text is empty.');
+    _cancelRequested = false;
+    final segments = <TtsSegmentResult>[];
+    for (var i = 0; i < chunks.length; i++) {
+      if (_cancelRequested) throw StateError('cancelled');
+      segments.add(
+        await synthesizeSegment(
+          voice: voice,
+          text: chunks[i],
+          speed: speed,
+          volume: volume,
+          pitchSemitones: pitchSemitones,
+        ),
+      );
+      onProgress?.call(i + 1, chunks.length);
+    }
+    if (_cancelRequested) throw StateError('cancelled');
+    onSegments?.call(segments);
+    return concatenateSegments(segments, pauseMs: pauseMs);
+  }
+
+  /// Convert WAV to MP3 with bundled/system FFmpeg (libmp3lame).
+  /// Throws honest StateError when FFmpeg or the MP3 encoder is absent
+  /// (e.g. minimal Android build) — WAV export always works.
+  Future<File> convertWavToMp3(File wav) async {
+    if (!rustCoreReady) throw StateError('Rust core is not loaded.');
+    final ffmpeg = await rust_api.ffmpegPath(appDir: workDir.path);
+    if (ffmpeg.isEmpty) {
+      throw StateError(
+        'FFmpeg not found on this device, so MP3 export is unavailable. '
+        'Export WAV instead.',
+      );
+    }
+    final out = File('${wav.path}.mp3');
+    final r = await Process.run(ffmpeg, [
+      '-y',
+      '-i',
+      wav.path,
+      '-codec:a',
+      'libmp3lame',
+      '-q:a',
+      '2',
+      out.path,
+    ]);
+    if (r.exitCode != 0 || !await out.exists()) {
+      throw StateError(
+        'MP3 encoder (libmp3lame) not available in this FFmpeg build. '
+        'Export WAV instead.',
+      );
+    }
+    return out;
   }
 }
