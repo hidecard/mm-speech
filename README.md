@@ -30,7 +30,13 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **v0.11.0 test build (Whisper-small quality pack + model updates).** Optional Whisper-small int8 pack (250.1 MB with shared vocab; accuracy gain and phone speed/memory not yet measured) with a Base/Small picker in Transcribe and Batch; remote model catalog (`models/catalog.json`) with validation, offline cache, opt-out, update/repair badges and a manifest sidecar; streaming SHA-256 verification; Whisper licence labels corrected to the verified Apache-2.0 cards (small export repo states no licence). Previous: v0.10.0 Batch Processing + Audio Tools. Previous: v0.9.1 Advanced TTS + Long Text. Voice preview/favorite/recent, volume/pause/pitch (DSP), long-text segmentation with segment regenerate, TTS projects, MP3 export via FFmpeg where available. Previous: v0.9.0 Live Dictation + Custom Dictionary. Pseudo-live dictation with pause/resume, timer, level meter, voice-command + auto punctuation and dictionary corrections. Previous: v0.8.0 Subtitle Studio. Segment editor with
+🚧 **v0.11.1 test build (one-tap update install).** A newer GitHub
+release tag offers Download & Install in-app: the platform asset
+downloads with progress and the system installer opens directly —
+on Android it installs over the old version, keeping downloaded
+models, history and settings (you still confirm in the system
+dialog; silent overwrite is not possible sideloaded). Previous:
+v0.11.0 Whisper-small quality pack + model updates. Optional Whisper-small int8 pack (250.1 MB with shared vocab; accuracy gain and phone speed/memory not yet measured) with a Base/Small picker in Transcribe and Batch; remote model catalog (`models/catalog.json`) with validation, offline cache, opt-out, update/repair badges and a manifest sidecar; streaming SHA-256 verification; Whisper licence labels corrected to the verified Apache-2.0 cards (small export repo states no licence). Previous: v0.10.0 Batch Processing + Audio Tools. Previous: v0.9.1 Advanced TTS + Long Text. Voice preview/favorite/recent, volume/pause/pitch (DSP), long-text segmentation with segment regenerate, TTS projects, MP3 export via FFmpeg where available. Previous: v0.9.0 Live Dictation + Custom Dictionary. Pseudo-live dictation with pause/resume, timer, level meter, voice-command + auto punctuation and dictionary corrections. Previous: v0.8.0 Subtitle Studio. Segment editor with
 timeline, dual Original/Myanmar editing, style presets, ASS export
 and styled burn-in with progress/cancel; video preview on
 Android/macOS, style preview on Windows/Linux. Previous: v0.7.0

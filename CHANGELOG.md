@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.1 (test build, one-tap update install)
+
+- **One-tap update install**: when a newer GitHub release tag is
+  found, Download & Install fetches the platform asset with progress
+  and opens the system installer directly (Android ACTION_VIEW via
+  FileProvider, `REQUEST_INSTALL_PACKAGES`; desktop opens the
+  downloaded zip/deb/dmg with the OS). Android installs **over** the
+  old version (same package + signature), so downloaded models,
+  history and settings are kept — no uninstall/reinstall. The user
+  still confirms in the system dialog: silent overwrite is not
+  possible for a sideloaded app. If "install unknown apps" is not
+  yet allowed for Mm Speech, the settings page opens first; tap
+  Install again after allowing.
+
 ## 0.11.0 (test build, Whisper-small quality pack + model updates)
 
 - **Whisper-small int8 quality pack** for other-language Transcribe
