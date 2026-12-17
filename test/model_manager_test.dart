@@ -54,7 +54,18 @@ void main() {
         labelFor('whisper-base-encoder'),
         'Whisper base int8 · pinned revision',
       );
-      expect(labelFor('whisper-vocab'), contains('Whisper base int8'));
+      expect(
+        labelFor('whisper-small-encoder'),
+        'Whisper small int8 · pinned revision',
+      );
+      expect(
+        labelFor('whisper-small-decoder'),
+        'Whisper small int8 · pinned revision',
+      );
+      expect(
+        labelFor('whisper-vocab'),
+        'Whisper vocabulary · shared by base and small',
+      );
       expect(labelFor('small100-encoder'), 'SMaLL-100 int8 · pinned revision');
       expect(labelFor('mystery-pack'), 'Unversioned catalog pack');
       // Every real catalog pack gets a real family label.
@@ -87,6 +98,7 @@ void main() {
       tmp = await Directory.systemTemp.createTemp('mm_speech_test');
       fixture = ModelPack(
         id: 'fixture',
+        engine: 'whisper',
         name: 'Fixture',
         purpose: 'test',
         sizeBytes: fixtureBytes.length,
@@ -106,7 +118,11 @@ void main() {
       expect(manager.stateOf(fixture), ModelState.notInstalled);
       expect(await manager.installFromBytes(fixture, fixtureBytes), isTrue);
       expect(manager.stateOf(fixture), ModelState.installed);
-      expect(await manager.storageUsageBytes(), fixtureBytes.length);
+      // Pack file plus manifest/settings sidecars.
+      expect(
+        await manager.storageUsageBytes(),
+        greaterThan(fixtureBytes.length),
+      );
 
       final manager2 = ModelManager(rootDir: tmp, catalog: [fixture]);
       await manager2.refresh();
@@ -114,7 +130,7 @@ void main() {
 
       await manager.delete(fixture);
       expect(manager.stateOf(fixture), ModelState.notInstalled);
-      expect(await manager.storageUsageBytes(), 0);
+      expect(await manager.fileFor(fixture).exists(), isFalse);
     });
 
     test('checksum mismatch fails and leaves no file', () async {
@@ -123,7 +139,7 @@ void main() {
       expect(await manager.installFromBytes(fixture, wrong), isFalse);
       expect(manager.stateOf(fixture), ModelState.failed);
       expect(manager.errorOf(fixture), contains('Checksum mismatch'));
-      expect(await manager.storageUsageBytes(), 0);
+      expect(await manager.fileFor(fixture).exists(), isFalse);
     });
 
     // Regression: Smith's phone, v0.3.0 — Models screen died with
@@ -191,6 +207,7 @@ void main() {
       // to keep covering the refusal path.
       const notHosted = ModelPack(
         id: 'not-hosted',
+        engine: 'whisper',
         name: 'Not hosted',
         purpose: 'test',
         sizeBytes: 1,
@@ -218,6 +235,7 @@ void main() {
 
     ModelPack packFor(int port) => ModelPack(
       id: 'fixture',
+      engine: 'whisper',
       name: 'Fixture',
       purpose: 'test',
       sizeBytes: body.length,
@@ -393,6 +411,7 @@ void main() {
       tmp = await Directory.systemTemp.createTemp('mm_speech_verify');
       fixture = ModelPack(
         id: 'fixture',
+        engine: 'whisper',
         name: 'Fixture',
         purpose: 'test',
         sizeBytes: fixtureBytes.length,
@@ -466,7 +485,7 @@ void main() {
       await manager.delete(fixture);
       expect(manager.partBytesOf(fixture), 0);
       expect(manager.isResumable(fixture), isFalse);
-      expect(await manager.storageUsageBytes(), 0);
+      expect(await File('${tmp.path}/fixture.pack.part').exists(), isFalse);
     });
   });
 }

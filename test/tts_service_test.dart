@@ -43,7 +43,7 @@ void main() {
       expect(
         v.downloadUrl,
         startsWith(
-          'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/',
+          'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/3bb67349a64aa700c48964687f02c69635d4eeb9/packages/',
         ),
       );
     }

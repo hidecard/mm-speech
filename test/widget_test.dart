@@ -79,7 +79,8 @@ void main() {
     expect(find.text('No projects yet'), findsOneWidget);
 
     // Nothing installed: every group reports its real pack count
-    // (freecoco 2, whisper 3, small100 3, nara 4).
+    // (freecoco 2, whisper 5 = base pair + small pair + shared vocab,
+    // small100 3, nara 4).
     expect(find.text('MODEL STATUS'), findsOneWidget);
     for (final label in [
       'ASR models',
@@ -90,7 +91,8 @@ void main() {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     expect(find.text('Not downloaded (0/2)'), findsOneWidget);
-    expect(find.text('Not downloaded (0/3)'), findsNWidgets(2));
+    expect(find.text('Not downloaded (0/3)'), findsOneWidget);
+    expect(find.text('Not downloaded (0/5)'), findsOneWidget);
     expect(find.text('Not downloaded (0/4)'), findsOneWidget);
     expect(find.text('Ready'), findsNothing);
     expect(find.text('Models'), findsOneWidget);
@@ -266,21 +268,46 @@ void main() {
       find.textContaining('Other-language model not installed'),
       findsOneWidget,
     );
-    expect(find.textContaining('77.9 MB'), findsOneWidget);
+    expect(find.textContaining('77.9 MB'), findsWidgets);
+    // Base/Small picker is offered for other languages.
+    expect(find.text('Whisper Base'), findsOneWidget);
+    expect(find.text('Whisper Small · quality'), findsOneWidget);
     expect(find.textContaining('Whisper base encoder'), findsOneWidget);
   });
 
   test('catalog carries whisper and small100 packs with pinned totals', () {
-    expect(fallbackCatalog.length, 12);
-    final whisper = fallbackCatalog
-        .where((p) => p.id.startsWith('whisper-'))
+    expect(fallbackCatalog.length, 14);
+    int totalOf(List<String> ids) => fallbackCatalog
+        .where((p) => ids.contains(p.id))
         .fold(0, (sum, p) => sum + p.sizeBytes);
-    expect(whisper, 77931213);
+    // Base + shared vocab; small new download; small with vocab.
+    expect(
+      totalOf([
+        'whisper-base-encoder',
+        'whisper-base-decoder',
+        'whisper-vocab',
+      ]),
+      77931213,
+    );
+    expect(
+      totalOf(['whisper-small-encoder', 'whisper-small-decoder']),
+      249077005,
+    );
+    expect(
+      totalOf([
+        'whisper-small-encoder',
+        'whisper-small-decoder',
+        'whisper-vocab',
+      ]),
+      250113589,
+    );
     final small100 = fallbackCatalog
         .where((p) => p.id.startsWith('small100-'))
         .fold(0, (sum, p) => sum + p.sizeBytes);
     expect(small100, 614866478);
     for (final pack in fallbackCatalog.skip(6)) {
+      expect(pack.engine, isNotEmpty, reason: pack.id);
+      expect(pack.minAppVersion, isNotEmpty, reason: pack.id);
       expect(pack.sha256.length, 64, reason: pack.id);
       expect(pack.installable, isTrue, reason: pack.id);
     }
