@@ -30,8 +30,17 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **v0.6.0 test build (other-language transcription + Myanmar
-translation).** All four tools are live: Dictate (mic, chunked
+🚧 **v0.7.0 test build (Smart Pronunciation Engine + dashboard +
+Model Manager).** *Your Language. Your Voice. Your Privacy.*
+Speak now reads English/tech words in Myanmar phonetics
+(Hello = ဟဲလို, JavaScript = ဂျာဗားစခရစ်) with Auto/Myanmar
+Phonetic/Original/Custom modes, a custom dictionary
+(CRUD/search/JSON import-export) and an Original vs Reading
+Preview. Dashboard home
+with Workspaces, Recent Projects and Model Status; Model Manager
+shows version/size/SHA-256 per pack with resume download, retry,
+integrity re-verify, delete and storage total. See
+[docs/ROADMAP.md](docs/ROADMAP.md) for the v0.7–v1.0 roadmap. All four tools are live: Dictate (mic, chunked
 pseudo-live), Transcribe (audio/video file → text + SRT/VTT, subtitle
 burn-in with bundled LGPL FFmpeg + libass and a bundled Noto Sans
 Myanmar font; other languages via Whisper-base, then optional

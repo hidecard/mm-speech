@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.7.0 (test build, Smart Pronunciation Engine + dashboard + Model Manager)
+
+- **Smart Pronunciation Engine (P0)**: English/tech words in mixed
+  text are read in Myanmar phonetics from a default dictionary
+  (Hello = ဟဲလို, Computer = ကွန်ပျူတာ, JavaScript =
+  ဂျာဗားစခရစ်, API = အေ ပီ အိုင်, …). Modes Auto (default) /
+  Myanmar Phonetic / Original / Custom; unknown words are not
+  force-converted in Auto; original text is preserved. Custom
+  dictionary with CRUD, search and JSON import/export
+  (case-insensitive, overrides defaults). Numbers, dates, URLs and
+  emails are normalized to spoken Myanmar. Speak shows Original vs
+  Reading Preview and TTS reads the reading text.
+
+- **Dashboard home**: Workspaces (Dictate, Transcribe & Subtitle,
+  Text to Speech, Translation, Zawgyi/Unicode), Recent Projects from
+  History, and Model Status (ASR / Whisper / Translation / TTS).
+- **Model Manager**: per-pack version, size and SHA-256 shown;
+  downloads resume via HTTP Range from the `.part` file (cancel or a
+  network drop no longer restarts a 615 MB pack), Retry, integrity
+  re-verify of installed packs, delete, and storage total.
+- `docs/ROADMAP.md`: revised v0.7–v1.0 roadmap, 8 modules, Top 5.
+- **App auto-update**: launch check against GitHub releases (opt-out,
+  no telemetry), update dialog with notes, per-platform asset
+  download with progress; no silent install.
+- **Responsive UI**: dashboard grid adapts 360/768/1280, light/dark.
+- `docs/MODEL-UPDATES.md`: verified Whisper-small quality pack data
+  and remote-catalog update design (engine picker in v0.7.1).
+
 ## 0.6.1 (test build, Windows burn-in fix)
 
 - Fix subtitle burn-in on Windows: the `fontsdir=C:/Users/…` drive
