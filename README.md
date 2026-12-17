@@ -30,14 +30,18 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **M4 Convert (v0.4.0 test build).** All four tools are live:
-Dictate (mic, chunked pseudo-live), Transcribe (audio/video file →
-text + SRT/VTT, subtitle burn-in where FFmpeg is available), Speak
+🚧 **v0.5.0 test build (M4 done, M5 signing readiness).** All four
+tools are live: Dictate (mic, chunked pseudo-live), Transcribe
+(audio/video file → text + SRT/VTT, subtitle burn-in with bundled
+LGPL FFmpeg + libass and a bundled Noto Sans Myanmar font), Speak
 (Burmese text → Nara Mini v1 AI voice, 4 voices, speed control, WAV
 export) and Convert (Zawgyi ⇄ Unicode with auto-detection, mixed-text
 normalization and cleanup — pure Dart, no model needed). Engines run
 in-process (Rust + ONNX Runtime), with local history and
-SHA-256-verified model packs downloaded on demand.
+SHA-256-verified model packs downloaded on demand. Release signing
+is wired but waiting on owner credentials — see
+[docs/SIGNING.md](docs/SIGNING.md); FFmpeg bundling details in
+[docs/FFMPEG.md](docs/FFMPEG.md).
 M0 spike: **freecoco fp16 is the sole ASR engine** (CER 1.50% on real
 human Burmese speech; Whisper dropped from v1). Plan, spike report
 and architecture: [docs/PLAN.md](docs/PLAN.md),

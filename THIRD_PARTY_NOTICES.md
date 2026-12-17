@@ -12,7 +12,9 @@ downloads or bundles keep their own licences:
 | ONNX Runtime (via `ort` crate 2.0.0-rc.15) | In-process ASR inference, statically linked | MIT (runtime), MIT/Apache-2.0 (ort crate) |
 | flutter_rust_bridge 2.11.1 + cargokit | Dart↔Rust FFI | MIT |
 | record 6.2.1, file_picker 11.0.3, path_provider 2.1.5 | Mic capture, file picking, app directories | MIT / BSD-3-Clause (per package) |
-| FFmpeg (located on device, not yet bundled) | Compressed audio/video extraction, subtitle burn-in | LGPL-2.1+ for the builds we will bundle; a system FFmpeg keeps its own licence |
+| FFmpeg 7.1.1 (bundled: Android cross-build, Windows/Linux BtbN static) | Compressed audio/video extraction, subtitle burn-in | LGPL-2.1+ (no GPL components, no libx264); licence text ships beside the binary (`ffmpeg-LICENSE.txt`), source at https://ffmpeg.org/releases/ and https://github.com/FFmpeg-Builds/FFmpeg-Builds — see docs/FFMPEG.md |
+| libass, FriBidi, FreeType, HarfBuzz (static-linked into Android FFmpeg) | Subtitle rendering for burn-in | libass ISC; FriBidi LGPL-2.1+; FreeType FTL; HarfBuzz MIT-like — versions pinned in tool/build-android-ffmpeg.sh |
+| Noto Sans Myanmar Regular (bundled asset, 192 KB) | Burmese font for subtitle burn-in | SIL OFL-1.1 — Copyright 2022 The Noto Project Authors, licence in assets/fonts/OFL.txt |
 | Nara Mini v1 voices (Shoon, Thazin, Ko Banyar, Htet Myat) | Burmese text-to-speech (Speak); downloaded from YeeNyunn/nara-mini-v1 on Hugging Face, SHA-256 pinned in the catalog | Apache-2.0 — Nara Mini v1, Copyright 2026 Nara contributors, https://naraaudio.app; adapted from Kokoro (hexgrad, Apache-2.0), voices developed using VoxCPM2 (OpenBMB, Apache-2.0) |
 | Nara Burmese frontend (G2P) | Ported to Rust in `rust_core/src/g2p.rs` (via Mm Cut), modified: hand-rolled scanners, embedded tables, small English lexicon + letter spelling, names emitted as phonemes directly | Apache-2.0 (same attribution as above) |
 | audioplayers 6.7.1 | Speak playback | MIT |

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.0 (test build, FFmpeg bundling + signing readiness)
+
+- **FFmpeg bundled** (docs/FFMPEG.md): Android ships a cross-built
+  LGPL FFmpeg with libass as jniLibs `libffmpeg.so`, so video/audio
+  extraction and subtitle burn-in work on the phone with no system
+  FFmpeg; Windows/Linux ship BtbN LGPL static builds beside the
+  executable; macOS bundles where an LGPL build is available and
+  otherwise uses a system FFmpeg. Locate order now also covers the
+  executable directory (desktop bundles, macOS Resources) and the
+  Android native-library directory.
+- **Burmese subtitle font bundled**: Noto Sans Myanmar (OFL-1.1,
+  192 KB asset) is extracted on first burn-in and passed to libass
+  via `fontsdir` + forced font name, so burned subtitles render
+  Burmese even on devices with no Burmese font.
+- **Signing readiness** (docs/SIGNING.md): Android release signing
+  is env-gated on CI secrets and falls back to debug signing when
+  they are absent; exact keystore/secret steps for the owner, plus
+  Windows Authenticode and macOS notarization notes. No keystore
+  or secret is in the repo. First release-signed APK will need a
+  one-time uninstall/reinstall over debug-signed test builds.
+
 ## 0.4.0 (test build, M4 Convert + polish)
 
 - **Convert is live**: Zawgyi ⇄ Unicode both ways (Rabbit Converter
