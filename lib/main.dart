@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'core/asr_service.dart';
 import 'core/history_store.dart';
 import 'core/model_manager.dart';
+import 'core/translate_service.dart';
 import 'core/tts_service.dart';
 import 'core/rust_bridge.dart';
 import 'ui/home_screen.dart';
@@ -82,6 +83,7 @@ void main() {
         modelManager: modelManager,
         appDir: supportDir,
       );
+      final translateService = TranslateService(modelManager: modelManager);
       final ttsService = TtsService(
         modelManager: modelManager,
         workDir: supportDir,
@@ -91,6 +93,7 @@ void main() {
           modelManager: modelManager,
           asrService: asrService,
           ttsService: ttsService,
+          translateService: translateService,
           historyStore: historyStore,
         ),
       );
@@ -108,12 +111,14 @@ class MmSpeechApp extends StatelessWidget {
     required this.modelManager,
     required this.asrService,
     required this.ttsService,
+    required this.translateService,
     required this.historyStore,
   });
 
   final ModelManager modelManager;
   final AsrService asrService;
   final TtsService ttsService;
+  final TranslateService translateService;
   final HistoryStore historyStore;
 
   @override
@@ -138,6 +143,7 @@ class MmSpeechApp extends StatelessWidget {
         modelManager: modelManager,
         asrService: asrService,
         ttsService: ttsService,
+        translateService: translateService,
         historyStore: historyStore,
       ),
     );
