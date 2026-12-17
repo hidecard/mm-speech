@@ -241,7 +241,15 @@ cpu = 'armv8-a'
 endian = 'little'
 
 [properties]
-sys_root = '$TC/sysroot'
+# Deliberately NO sys_root property. Meson turns sys_root into
+# PKG_CONFIG_SYSROOT_DIR for its pkg-config calls (overriding the
+# empty value exported above), and pkg-config then prepends it to
+# every absolute -I/-L in our prefix .pc files, producing nonsense
+# like -I<NDK>/sysroot$PREFIX/include/freetype2 (CI 49961456617:
+# harfbuzz hb-ft.cc 'ft2build.h' not found). Our deps live in
+# $PREFIX, outside the NDK sysroot, so their paths must stay
+# absolute. The NDK clang wrappers already embed --sysroot, so
+# system headers/libs resolve without the property.
 needs_exe_wrapper = true
 EOF
 
@@ -337,6 +345,14 @@ log "building libass $LIBASS_VERSION (autotools, static)"
 
 for pc in fribidi freetype2 harfbuzz libass; do
   pkg-config --exists "$pc" || die "pkg-config cannot find $pc in $PREFIX"
+  # Guard the sysroot-prefixing bug (see cross file): every dep's
+  # include path must resolve inside $PREFIX, never under the NDK
+  # sysroot. libass/FFmpeg consume these .pc files via plain
+  # pkg-config with PKG_CONFIG_SYSROOT_DIR="" exported above.
+  case "$(pkg-config --cflags "$pc")" in
+    *"-I$PREFIX/include"*) ;;
+    *) die "pkg-config $pc cflags do not point into $PREFIX: $(pkg-config --cflags "$pc")" ;;
+  esac
   log "pkg-config $pc $(pkg-config --modversion "$pc")"
 done
 
