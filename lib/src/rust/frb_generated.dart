@@ -82,6 +82,7 @@ abstract class RustLibApi extends BaseApi {
     required String inputVideo,
     required String srtPath,
     required String outputVideo,
+    required String fontsDir,
   });
 
   Future<String> crateApiCoreVersion();
@@ -166,6 +167,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String inputVideo,
     required String srtPath,
     required String outputVideo,
+    required String fontsDir,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -175,6 +177,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(inputVideo, serializer);
           sse_encode_String(srtPath, serializer);
           sse_encode_String(outputVideo, serializer);
+          sse_encode_String(fontsDir, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -187,7 +190,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiBurnInSubtitlesConstMeta,
-        argValues: [ffmpeg, inputVideo, srtPath, outputVideo],
+        argValues: [ffmpeg, inputVideo, srtPath, outputVideo, fontsDir],
         apiImpl: this,
       ),
     );
@@ -195,7 +198,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiBurnInSubtitlesConstMeta => const TaskConstMeta(
     debugName: "burn_in_subtitles",
-    argNames: ["ffmpeg", "inputVideo", "srtPath", "outputVideo"],
+    argNames: ["ffmpeg", "inputVideo", "srtPath", "outputVideo", "fontsDir"],
   );
 
   @override

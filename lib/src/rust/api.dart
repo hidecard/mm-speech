@@ -69,17 +69,20 @@ Future<void> extractAudio({
 );
 
 /// Burn the SRT at `srt_path` into `input_video`, writing
-/// `output_video`. Returns the video encoder that succeeded.
+/// `output_video`. `fonts_dir` holds the bundled Burmese font
+/// (empty = device fonts). Returns the encoder that succeeded.
 Future<String> burnInSubtitles({
   required String ffmpeg,
   required String inputVideo,
   required String srtPath,
   required String outputVideo,
+  required String fontsDir,
 }) => RustLib.instance.api.crateApiBurnInSubtitles(
   ffmpeg: ffmpeg,
   inputVideo: inputVideo,
   srtPath: srtPath,
   outputVideo: outputVideo,
+  fontsDir: fontsDir,
 );
 
 /// Render subtitle cues as an SRT document (empty string = no usable cues).
