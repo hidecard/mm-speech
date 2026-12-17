@@ -6,6 +6,8 @@ import '../core/model_manager.dart';
 import '../core/rust_bridge.dart';
 import '../core/translate_service.dart';
 import '../core/tts_service.dart';
+import 'audio_tools_screen.dart';
+import 'batch_screen.dart';
 import 'convert_screen.dart';
 import 'dictate_screen.dart';
 import 'history_screen.dart';
@@ -74,6 +76,23 @@ const List<ToolInfo> tools = [
     // opens Transcribe, where the other-language flow lives.
     description: 'Other language → Myanmar in Transcribe.',
     icon: Icons.translate,
+    milestone: null,
+  ),
+  ToolInfo(
+    titleEn: 'Batch',
+    titleMy: 'ဖိုင်အများကြီး စာထုတ်',
+    description:
+        'Batch Transcription: queue files, retry failed, TXT/SRT each.',
+    icon: Icons.queue_music,
+    milestone: null,
+  ),
+  ToolInfo(
+    titleEn: 'Audio Tools',
+    titleMy: 'အသံကိရိယာ',
+    description:
+        'Audio Tools: trim, merge, split, waveform, volume, speed, '
+        'silence removal, normalize, convert WAV/MP3/FLAC/OGG/M4A.',
+    icon: Icons.graphic_eq,
     milestone: null,
   ),
   ToolInfo(
@@ -231,6 +250,13 @@ class _HomeScreenState extends State<HomeScreen> {
           modelManager: widget.modelManager,
           historyStore: widget.historyStore,
         );
+      case 'Batch':
+        return BatchScreen(
+          asrService: widget.asrService,
+          historyStore: widget.historyStore,
+        );
+      case 'Audio Tools':
+        return AudioToolsScreen(asrService: widget.asrService);
       case 'Convert':
         return ConvertScreen(historyStore: widget.historyStore);
       default:
