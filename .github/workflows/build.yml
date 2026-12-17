@@ -231,7 +231,7 @@ jobs:
   build-macos:
     name: Build macOS
     needs: test
-    runs-on: macos-latest
+    runs-on: macos-14
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -293,7 +293,7 @@ jobs:
           cp -r "$BUNDLE"/. pkg/opt/mm-speech/
           cat > pkg/DEBIAN/control <<'EOF'
           Package: mm-speech
-          Version: 1.0.0
+          Version: 1.0.1
           Section: utils
           Priority: optional
           Architecture: amd64
