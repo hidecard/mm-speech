@@ -29,7 +29,7 @@ import 'package:path_provider/path_provider.dart';
 /// Version of this build. Keep in sync with `version:` in pubspec.yaml
 /// (package_info_plus is not a dependency, so this constant is the
 /// source the update check compares against).
-const String kCurrentVersion = '0.7.0';
+const String kCurrentVersion = '0.8.0';
 
 const String kLatestReleaseApiUrl =
     'https://api.github.com/repos/hidecard/mm-speech/releases/latest';

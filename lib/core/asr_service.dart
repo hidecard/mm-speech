@@ -3,6 +3,8 @@
 /// error string for the UI — nothing here fabricates a transcript.
 library;
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart' show rootBundle;
@@ -249,6 +251,109 @@ class AsrService {
     );
   }
 
+  /// Two-level FFmpeg filter-path escaping, identical to the Rust
+  /// core (Windows `C:/…` fontsdir broke single-level escaping).
+  static String escapeFilterPath(String path) {
+    final normalized = path.replaceAll(r'\', '/');
+    String escape(String input, String chars) {
+      final buf = StringBuffer();
+      for (final c in input.split('')) {
+        if (chars.contains(c)) buf.write(r'\');
+        buf.write(c);
+      }
+      return buf.toString();
+    }
+
+    return escape(escape(normalized, r"\'':"), r"\'':,;[]");
+  }
+
+  /// Styled burn-in run as a Dart process so the UI gets real
+  /// progress (FFmpeg `time=` lines) and cancel (kill). Tries
+  /// libx264 → libopenh264 → mpeg4 like the Rust path.
+  /// [durationMs] 0 = unknown (indeterminate progress).
+  Future<String> burnInStyled({
+    required String ffmpeg,
+    required String inputVideo,
+    required String srtPath,
+    required String outputVideo,
+    required String forceStyle,
+    int durationMs = 0,
+    void Function(double? progress)? onProgress,
+    BurnInCancel? cancel,
+  }) async {
+    String fontsDir;
+    try {
+      fontsDir = await subtitleFontsDir();
+    } catch (_) {
+      fontsDir = '';
+    }
+    final srtFile = File(srtPath);
+    final srtName = srtPath.split(Platform.pathSeparator).last;
+    final filter = fontsDir.isEmpty
+        ? 'subtitles=${escapeFilterPath(srtName)}'
+              ":force_style='$forceStyle'"
+        : 'subtitles=${escapeFilterPath(srtName)}'
+              ':fontsdir=${escapeFilterPath(fontsDir)}'
+              ":force_style='$forceStyle'";
+    var lastError = '';
+    for (final encoder in ['libx264', 'libopenh264', 'mpeg4']) {
+      if (cancel?.cancelled ?? false) throw StateError('Export cancelled');
+      final args = [
+        '-hide_banner',
+        '-nostdin',
+        '-y',
+        '-i',
+        File(inputVideo).absolute.path,
+        '-vf',
+        filter,
+        '-c:v',
+        encoder,
+        if (encoder == 'libopenh264') ...['-b:v', '2M'],
+        '-c:a',
+        'aac',
+        '-movflags',
+        '+faststart',
+        File(outputVideo).absolute.path,
+      ];
+      final process = await Process.start(
+        ffmpeg,
+        args,
+        workingDirectory: srtFile.parent.path,
+      );
+      cancel?._attach(process);
+      final tail = <String>[];
+      final sub = process.stderr
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen((line) {
+            tail.add(line);
+            if (tail.length > 8) tail.removeAt(0);
+            final match = RegExp(
+              r'time=(\d+):(\d+):(\d+(?:\.\d+)?)',
+            ).firstMatch(line);
+            if (match != null && onProgress != null) {
+              if (durationMs > 0) {
+                final doneMs =
+                    ((int.parse(match.group(1)!) * 3600 +
+                                int.parse(match.group(2)!) * 60 +
+                                double.parse(match.group(3)!)) *
+                            1000)
+                        .round();
+                onProgress((doneMs / durationMs).clamp(0, 1));
+              } else {
+                onProgress(null);
+              }
+            }
+          });
+      final code = await process.exitCode;
+      await sub.cancel();
+      if (cancel?.cancelled ?? false) throw StateError('Export cancelled');
+      if (code == 0 && await File(outputVideo).exists()) return encoder;
+      lastError = 'FFmpeg ($encoder) exit $code: ${tail.join(' | ')}';
+    }
+    throw StateError('subtitle burn-in failed: $lastError');
+  }
+
   Future<String> makeSrt(List<HistorySegment> segments) =>
       rust_api.makeSrt(cues: _cues(segments));
 
@@ -264,6 +369,24 @@ class AsrService {
         ),
       )
       .toList();
+}
+
+/// Cancel handle for [AsrService.burnInStyled].
+class BurnInCancel {
+  bool _cancelled = false;
+  Process? _process;
+
+  bool get cancelled => _cancelled;
+
+  void _attach(Process process) {
+    _process = process;
+    if (_cancelled) process.kill();
+  }
+
+  void cancel() {
+    _cancelled = true;
+    _process?.kill();
+  }
 }
 
 /// Shared "model not installed" panel data for Dictate/Transcribe.
