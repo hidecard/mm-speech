@@ -38,6 +38,29 @@ class ModelPack {
       installableOverride ??
       (modelsHosted && downloadUrl.isNotEmpty && sha256.length == 64);
 
+  /// Human version label derived from the pack id family only — the
+  /// catalog carries no separate version field, so nothing here is
+  /// invented: freecoco packs ship in the `models-v1` release, Nara
+  /// packs are Nara Mini v1, Whisper packs are the pinned-revision
+  /// base int8 export, and SMaLL-100 packs are the pinned-revision
+  /// int8 export. Unknown ids say so instead of guessing a version.
+  String get versionLabel {
+    if (id.startsWith('freecoco-')) return 'models-v1';
+    if (id.startsWith('nara-mini-')) return 'Nara Mini v1';
+    if (id.startsWith('whisper-')) {
+      return 'Whisper base int8 · pinned revision';
+    }
+    if (id.startsWith('small100-')) {
+      return 'SMaLL-100 int8 · pinned revision';
+    }
+    return 'Unversioned catalog pack';
+  }
+
+  /// Truncated SHA-256 for display; the full [sha256] stays copyable
+  /// in the UI. Short hashes (test fixtures) are shown whole.
+  String get sha256Short =>
+      sha256.length <= 16 ? sha256 : '${sha256.substring(0, 16)}…';
+
   String get sizeLabel {
     if (sizeBytes >= 1024 * 1024) {
       return '${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
