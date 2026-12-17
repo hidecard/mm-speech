@@ -6,6 +6,7 @@ import 'package:mm_speech/core/asr_service.dart';
 import 'package:mm_speech/core/history_store.dart';
 import 'package:mm_speech/core/model_catalog.dart';
 import 'package:mm_speech/core/model_manager.dart';
+import 'package:mm_speech/core/translate_service.dart';
 import 'package:mm_speech/core/tts_service.dart';
 import 'package:mm_speech/main.dart';
 
@@ -14,6 +15,7 @@ MmSpeechApp testApp(ModelManager manager, Directory tmp) {
     modelManager: manager,
     asrService: AsrService(modelManager: manager, appDir: tmp),
     ttsService: TtsService(modelManager: manager, workDir: tmp),
+    translateService: TranslateService(modelManager: manager),
     historyStore: HistoryStore(file: File('${tmp.path}/history.json')),
   );
 }

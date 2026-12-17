@@ -6,6 +6,7 @@ import 'package:mm_speech/core/asr_service.dart';
 import 'package:mm_speech/core/history_store.dart';
 import 'package:mm_speech/core/model_catalog.dart';
 import 'package:mm_speech/core/model_manager.dart';
+import 'package:mm_speech/core/translate_service.dart';
 import 'package:mm_speech/core/tts_service.dart';
 import 'package:mm_speech/main.dart';
 
@@ -14,6 +15,7 @@ MmSpeechApp testApp(ModelManager manager, Directory tmp) {
     modelManager: manager,
     asrService: AsrService(modelManager: manager, appDir: tmp),
     ttsService: TtsService(modelManager: manager, workDir: tmp),
+    translateService: TranslateService(modelManager: manager),
     historyStore: HistoryStore(file: File('${tmp.path}/history.json')),
   );
 }
@@ -74,5 +76,45 @@ void main() {
       ),
     );
     expect(button.onPressed, isNull);
+  });
+
+  testWidgets('transcribe language picker gates per engine', (tester) async {
+    final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
+    await tester.pumpWidget(testApp(manager, tmp));
+    await tester.pump();
+    await tester.tap(find.text('Transcribe'));
+    await tester.pumpAndSettle();
+    // Myanmar default: freecoco gate.
+    expect(find.text('Myanmar · မြန်မာ'), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
+    expect(
+      find.textContaining('Burmese speech model not installed'),
+      findsOneWidget,
+    );
+    // Other language: Whisper gate with honest download size.
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Other-language model not installed'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('77.9 MB'), findsOneWidget);
+    expect(find.textContaining('Whisper base encoder'), findsOneWidget);
+  });
+
+  test('catalog carries whisper and small100 packs with pinned totals', () {
+    expect(fallbackCatalog.length, 12);
+    final whisper = fallbackCatalog
+        .where((p) => p.id.startsWith('whisper-'))
+        .fold(0, (sum, p) => sum + p.sizeBytes);
+    expect(whisper, 77931213);
+    final small100 = fallbackCatalog
+        .where((p) => p.id.startsWith('small100-'))
+        .fold(0, (sum, p) => sum + p.sizeBytes);
+    expect(small100, 614866478);
+    for (final pack in fallbackCatalog.skip(6)) {
+      expect(pack.sha256.length, 64, reason: pack.id);
+      expect(pack.installable, isTrue, reason: pack.id);
+    }
   });
 }
