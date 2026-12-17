@@ -130,14 +130,39 @@ pub fn extract_audio_args(input: &str, output_wav: &str) -> Vec<String> {
     ]
 }
 
-/// Escape a path for use inside an FFmpeg filter argument value.
-/// Filter syntax treats `\`, `'`, `:` and `,` specially; Windows
-/// drive colons are the common case.
+/// Escape a path for use as a `subtitles` filter option value.
+///
+/// FFmpeg parses a filter argument at TWO levels: first the
+/// filtergraph (`\`, `'`, `,`, `;`, `[`, `]` special), then the
+/// filter's own options (`\`, `'`, `:` special — `:` separates
+/// options). A single-level `\:` (the old code) survives level 1 as
+/// a bare `:` and then breaks option parsing — exactly the Windows
+/// `fontsdir=C:/Users/…` failure Smith hit in v0.6.0. So escape for
+/// the option level first, then escape the result for the graph
+/// level: `C:/…` becomes `C\\\:/…` in the actual argument.
+/// Verified against real FFmpeg with a `C:/Users/…` fonts dir
+/// (single-escape fails rc=234, two-level renders Burmese glyphs).
 fn escape_filter_path(path: &str) -> String {
-    path.replace('\\', "/")
-        .replace(':', "\\:")
-        .replace('\'', "\\'")
-        .replace(',', "\\,")
+    // Windows separators become forward slashes (FFmpeg accepts
+    // them), which also removes backslash ambiguity.
+    let path = path.replace('\\', "/");
+    // Level 2 (filter options): \ ' :
+    let mut option = String::with_capacity(path.len());
+    for c in path.chars() {
+        if matches!(c, '\\' | '\'' | ':') {
+            option.push('\\');
+        }
+        option.push(c);
+    }
+    // Level 1 (filtergraph): \ ' : , ; [ ]
+    let mut graph = String::with_capacity(option.len());
+    for c in option.chars() {
+        if matches!(c, '\\' | '\'' | ':' | ',' | ';' | '[' | ']') {
+            graph.push('\\');
+        }
+        graph.push(c);
+    }
+    graph
 }
 
 /// Command that burns `srt_name` (a bare filename; the process runs in
@@ -154,11 +179,12 @@ pub fn burn_in_args(
     encoder: &str,
     fonts_dir: &str,
 ) -> Vec<String> {
+    let srt_escaped = escape_filter_path(srt_name);
     let filter = if fonts_dir.is_empty() {
-        format!("subtitles={srt_name}")
+        format!("subtitles={srt_escaped}")
     } else {
         format!(
-            "subtitles={srt_name}:fontsdir={}:force_style='FontName=Noto Sans Myanmar'",
+            "subtitles={srt_escaped}:fontsdir={}:force_style='FontName=Noto Sans Myanmar'",
             escape_filter_path(fonts_dir)
         )
     };
@@ -306,9 +332,41 @@ mod tests {
         );
         assert!(args.iter().any(|a| a
             == "subtitles=subs.srt:fontsdir=/data/fonts:force_style='FontName=Noto Sans Myanmar'"));
-        // Windows drive colon must be escaped for filter syntax.
-        let win = burn_in_args("in.mp4", "s.srt", "out.mp4", "mpeg4", "C:\\app\\fonts");
-        assert!(win.iter().any(|a| a.contains("fontsdir=C\\:/app/fonts")));
+        // Windows drive colon needs TWO-level escaping: in the
+        // actual argument it is `C\\\:/…` (three backslashes).
+        // Single-level `C\:/…` was the v0.6.0 Windows burn-in bug.
+        let win = burn_in_args(
+            "in.mp4",
+            "s.srt",
+            "out.mp4",
+            "mpeg4",
+            "C:\\Users\\ACER\\AppData\\Roaming\\com.hidecard\\mm_speech\\fonts",
+        );
+        assert!(win.iter().any(|a| a
+            == "subtitles=s.srt:fontsdir=C\\\\\\:/Users/ACER/AppData/Roaming/com.hidecard/mm_speech/fonts:force_style='FontName=Noto Sans Myanmar'"));
+    }
+
+    #[test]
+    fn escape_filter_path_two_level() {
+        // Plain POSIX path unchanged.
+        assert_eq!(escape_filter_path("/data/fonts"), "/data/fonts");
+        // Drive colon: option-level \: then graph-level escapes both
+        // the backslash and the colon -> three backslashes + colon.
+        assert_eq!(
+            escape_filter_path("C:/Users/ACER/fonts"),
+            "C\\\\\\:/Users/ACER/fonts"
+        );
+        // Backslash separators normalized first.
+        assert_eq!(
+            escape_filter_path("C:\\Users\\ACER\\fonts"),
+            "C\\\\\\:/Users/ACER/fonts"
+        );
+        // Apostrophe/comma/brackets/semicolon cannot break parsing.
+        let nasty = escape_filter_path("C:/A CER's, [f];x");
+        assert!(!nasty.contains("',"), "{nasty}");
+        assert!(nasty.contains("\\,"), "{nasty}");
+        assert!(nasty.contains("\\["), "{nasty}");
+        assert!(nasty.contains("\\;"), "{nasty}");
     }
 
     #[test]
