@@ -66,6 +66,7 @@ void main() {
   FlutterError.onError = FlutterError.presentError;
   ErrorWidget.builder = (details) =>
       StartupErrorScreen(message: details.exceptionAsString());
+  var appStarted = false;
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
@@ -89,6 +90,8 @@ void main() {
         modelManager: modelManager,
         workDir: supportDir,
       );
+      unawaited(ttsService.pruneOldOutputs());
+      appStarted = true;
       runApp(
         MmSpeechApp(
           modelManager: modelManager,
@@ -104,8 +107,12 @@ void main() {
       );
     },
     (error, stack) {
-      debugPrint('Uncaught startup error: $error\n$stack');
-      runApp(StartupErrorScreen(message: '$error\n\n$stack'));
+      debugPrint('Uncaught error: $error\n$stack');
+      // Only pre-startup errors replace the app; afterwards keep the
+      // running app and its state (v1.0 stability audit).
+      if (!appStarted) {
+        runApp(StartupErrorScreen(message: '$error'));
+      }
     },
   );
 }
