@@ -5,6 +5,8 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/services.dart' show rootBundle;
+
 import '../src/rust/api.dart' as rust_api;
 import 'history_store.dart';
 import 'model_catalog.dart';
@@ -121,18 +123,46 @@ class AsrService {
     outputWavPath: outputWavPath,
   );
 
+  /// Directory holding the bundled Burmese subtitle font, extracted
+  /// from assets on first use. libass needs a real file path; many
+  /// devices have no Burmese font and would render boxes.
+  Future<String> subtitleFontsDir() async {
+    final dir = Directory('${appDir.path}/fonts');
+    final font = File('${dir.path}/NotoSansMyanmar-Regular.ttf');
+    if (!await font.exists() || await font.length() == 0) {
+      await dir.create(recursive: true);
+      final data = await rootBundle.load(
+        'assets/fonts/NotoSansMyanmar-Regular.ttf',
+      );
+      await font.writeAsBytes(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        flush: true,
+      );
+    }
+    return dir.path;
+  }
+
   /// Burn an SRT file into a video. Returns the encoder used.
   Future<String> burnInSubtitles(
     String ffmpeg,
     String inputVideo,
     String srtPath,
     String outputVideo,
-  ) => rust_api.burnInSubtitles(
-    ffmpeg: ffmpeg,
-    inputVideo: inputVideo,
-    srtPath: srtPath,
-    outputVideo: outputVideo,
-  );
+  ) async {
+    String fontsDir;
+    try {
+      fontsDir = await subtitleFontsDir();
+    } catch (_) {
+      fontsDir = ''; // device fonts; burn-in still attempted honestly
+    }
+    return rust_api.burnInSubtitles(
+      ffmpeg: ffmpeg,
+      inputVideo: inputVideo,
+      srtPath: srtPath,
+      outputVideo: outputVideo,
+      fontsDir: fontsDir,
+    );
+  }
 
   Future<String> makeSrt(List<HistorySegment> segments) =>
       rust_api.makeSrt(cues: _cues(segments));
