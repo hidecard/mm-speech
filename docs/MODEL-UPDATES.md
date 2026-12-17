@@ -3,6 +3,24 @@
 Research verified 2026-12-17 against live sources (Hugging Face API
 tree/LFS metadata, model cards, GitHub releases API).
 
+**Status (v1.0.1): implemented, plus Whisper-tiny.** Whisper-tiny
+int8 packs are in the Dart + Rust catalogs with a Tiny/Base/Small
+picker (decoder shape 4 layers/6 heads added), remote catalog
+bumped to v3 (16 packs), `minAppVersion: 1.0.1` so older apps are
+not offered a pack they cannot run. Fresh research 2026-12-17
+re-confirmed the section 4 pin; Silero VAD v6.2.3 (MIT,
+2,327,524 B, SHA-256
+`1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3`,
+commit `5cd7945676eb32225748052e2e6a0580e4686a08`) is the next
+addable optional pack but needs engine plumbing + A/B proof, so it
+is not catalogued yet. Nara SAR (Apache-2.0 Burmese+English ASR,
+~450 MB with LM) and YellowMIST punctuation (Apache-2.0) are
+spike candidates — exact pins unverified. Hy-MT2-1.8B GGUF Q4_K_M
+(Apache-2.0, 1,133,080,448 B) is the credible MT quality step but
+needs a llama.cpp runtime (owner decision); avoid HY-MT1.5
+(territory-restricted licence). MMS-TTS/NLLB CC BY-NC and Piper
+previews CC BY-SA remain rejected.
+
 **Status (v0.11.0): implemented.** Whisper-small packs are in the
 Dart + Rust catalogs (licence labelled exactly as section 1 states),
 Nara URLs are pinned to the section 2 revision, the whisper-base
@@ -26,7 +44,7 @@ voices, Whisper-base int8 (encoder/decoder/vocab), SMaLL-100 int8
 | Whisper-small int8 (quality pack) | 250,113,589 B total | Apache-2.0 base; export repo states none (see §1) | **Add** as optional quality pack, after on-device RTF/RAM check |
 | Extra Nara voices | — | Apache-2.0 | **None exist** — only the 4 already in the catalog (§2) |
 | freecoco fp32 | 78,115,082 B | Apache-2.0 | **Do not add** — same CER, 2× size, slower (§3) |
-| Whisper-tiny int8 (fast pack) | 41,880,815 B total | Apache-2.0 base; export repo states none (§4) | Optional, lower priority than small; quality caveat |
+| Whisper-tiny int8 (fast pack) | 41,880,815 B total | Apache-2.0 base; export repo states none (§4) | **Added v1.0.1** as optional fast pack; quality caveat in UI |
 | Whisper-medium / large-v3-turbo, distil-small.en | not fully verified | not verified | Not recommended now (§4) |
 
 ## 1. Whisper-small int8 ONNX (onnx-community)
