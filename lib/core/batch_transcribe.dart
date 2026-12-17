@@ -39,6 +39,19 @@ typedef BatchRunner =
     Future<AsrResult> Function(BatchItem item, void Function(String) stage);
 
 class BatchQueue extends ChangeNotifier {
+  bool _disposed = false;
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    cancelAll();
+    super.dispose();
+  }
+
   BatchQueue({required this.runner});
 
   final BatchRunner runner;

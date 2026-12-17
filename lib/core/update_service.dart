@@ -32,7 +32,7 @@ import 'package:path_provider/path_provider.dart';
 /// Version of this build. Keep in sync with `version:` in pubspec.yaml
 /// (package_info_plus is not a dependency, so this constant is the
 /// source the update check compares against).
-const String kCurrentVersion = '0.12.0';
+const String kCurrentVersion = '1.0.0';
 
 const String kLatestReleaseApiUrl =
     'https://api.github.com/repos/hidecard/mm-speech/releases/latest';
@@ -422,6 +422,9 @@ class UpdateService {
       final sink = partial.openWrite();
       try {
         await for (final chunk in response) {
+          if (total > 0 && received + chunk.length > total) {
+            throw HttpException('Update download exceeded expected size');
+          }
           sink.add(chunk);
           received += chunk.length;
           onProgress?.call(total > 0 ? received / total : null);
@@ -429,6 +432,11 @@ class UpdateService {
         await sink.flush();
       } finally {
         await sink.close();
+      }
+      if (asset.size > 0 && received != asset.size) {
+        throw HttpException(
+          'Update download incomplete ($received of ${asset.size} bytes)',
+        );
       }
       if (await target.exists()) await target.delete();
       return await partial.rename(target.path);

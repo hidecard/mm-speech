@@ -188,6 +188,44 @@ class TtsService {
 
   void cancel() => _cancelRequested = true;
 
+  /// Delete speak outputs older than [maxAge] not referenced by a
+  /// saved TTS project (v1.0 temp cleanup). Best-effort.
+  Future<int> pruneOldOutputs({
+    Duration maxAge = const Duration(days: 7),
+  }) async {
+    var deleted = 0;
+    try {
+      final referenced = <String>{};
+      final proj = File('${workDir.path}/tts_projects.json');
+      if (await proj.exists()) {
+        final text = await proj.readAsString();
+        for (final m in RegExp(r'[^"\s]+\.wav').allMatches(text)) {
+          referenced.add(m.group(0)!);
+        }
+      }
+      final cutoff = DateTime.now().subtract(maxAge);
+      for (final dirPath in [
+        '${workDir.path}/speak',
+        '${workDir.path}/speak/segments',
+      ]) {
+        final dir = Directory(dirPath);
+        if (!await dir.exists()) continue;
+        await for (final e in dir.list()) {
+          if (e is! File) continue;
+          if (referenced.any((r) => e.path.endsWith(r) || r.endsWith(e.path))) {
+            continue;
+          }
+          final stat = await e.stat();
+          if (stat.modified.isBefore(cutoff)) {
+            await e.delete();
+            deleted++;
+          }
+        }
+      }
+    } catch (_) {}
+    return deleted;
+  }
+
   void _checkReady(ModelPack voice) {
     if (!rustCoreReady) {
       throw StateError(

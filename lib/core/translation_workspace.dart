@@ -52,10 +52,29 @@ List<String> splitSentences(String text) {
   return out;
 }
 
-List<String> splitTranslationUnits(String text, TranslationMode mode) =>
-    mode == TranslationMode.paragraph
-    ? splitParagraphs(text)
-    : splitSentences(text);
+const int kMaxTranslationUnitChars = 1000;
+
+List<String> splitTranslationUnits(String text, TranslationMode mode) {
+  final units = mode == TranslationMode.paragraph
+      ? splitParagraphs(text)
+      : splitSentences(text);
+  // Hard-split oversized units so one huge paragraph cannot blow up
+  // the translation model input (v1.0 stability audit).
+  final out = <String>[];
+  for (final u in units) {
+    var rest = u;
+    while (rest.length > kMaxTranslationUnitChars) {
+      var cut = rest.lastIndexOf(' ', kMaxTranslationUnitChars);
+      if (cut < kMaxTranslationUnitChars ~/ 2) {
+        cut = kMaxTranslationUnitChars;
+      }
+      out.add(rest.substring(0, cut).trim());
+      rest = rest.substring(cut).trim();
+    }
+    if (rest.isNotEmpty) out.add(rest);
+  }
+  return out;
+}
 
 class GlossaryProtection {
   const GlossaryProtection(this.protectedText, this.placeholders);

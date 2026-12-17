@@ -77,6 +77,9 @@ class HistoryEntry {
   );
 }
 
+const int kMaxHistoryEntries = 500;
+const int kMaxHistoryFileBytes = 32 * 1024 * 1024;
+
 class HistoryStore extends ChangeNotifier {
   HistoryStore({required this.file});
 
@@ -88,7 +91,7 @@ class HistoryStore extends ChangeNotifier {
 
   Future<void> load() async {
     try {
-      if (await file.exists()) {
+      if (await file.exists() && await file.length() <= kMaxHistoryFileBytes) {
         final decoded = jsonDecode(await file.readAsString());
         if (decoded is List<dynamic>) {
           _entries =
@@ -122,7 +125,7 @@ class HistoryStore extends ChangeNotifier {
       createdAtMs: now,
       durationMs: durationMs,
     );
-    _entries = [entry, ..._entries];
+    _entries = [entry, ..._entries].take(kMaxHistoryEntries).toList();
     await _save();
     notifyListeners();
     return entry;
@@ -141,6 +144,13 @@ class HistoryStore extends ChangeNotifier {
       jsonEncode(_entries.map((e) => e.toJson()).toList()),
       flush: true,
     );
-    await tmp.rename(file.path);
+    try {
+      await tmp.rename(file.path);
+    } catch (_) {
+      try {
+        await tmp.delete();
+      } catch (_) {}
+      rethrow;
+    }
   }
 }

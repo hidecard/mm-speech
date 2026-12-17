@@ -514,7 +514,7 @@ class ModelManager extends ChangeNotifier {
         progress: _partProgress(pack, existing),
       );
 
-      client = HttpClient();
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
       _activeClients[pack.id] = client;
       final request = await client.getUrl(Uri.parse(pack.downloadUrl));
       if (existing > 0) {
@@ -530,7 +530,7 @@ class ModelManager extends ChangeNotifier {
         await response.drain<void>().catchError((_) {});
         client.close();
         _activeClients.remove(pack.id);
-        return _verifyAndFinish(pack, part);
+        return await _verifyAndFinish(pack, part);
       }
 
       final int receivedStart;
@@ -576,6 +576,12 @@ class ModelManager extends ChangeNotifier {
           client.close(force: true);
           return _finishCancelled(pack, part);
         }
+        if (received + chunk.length > pack.sizeBytes) {
+          throw HttpException(
+            'Server sent more bytes than the catalogued pack size; '
+            'download stopped, partial kept.',
+          );
+        }
         out.add(chunk);
         received += chunk.length;
         sinceFlush += chunk.length;
@@ -598,7 +604,7 @@ class ModelManager extends ChangeNotifier {
       if (_cancelRequested.contains(pack.id)) {
         return _finishCancelled(pack, part);
       }
-      return _verifyAndFinish(pack, part);
+      return await _verifyAndFinish(pack, part);
     } catch (e) {
       // Flush whatever arrived so the kept partial is as large as
       // honestly possible, then reconcile its size from disk.
@@ -667,7 +673,7 @@ class ModelManager extends ChangeNotifier {
     final part = _partFileFor(pack);
     await part.writeAsBytes(bytes, flush: true);
     _partBytes[pack.id] = bytes.length;
-    return _verifyAndFinish(pack, part);
+    return await _verifyAndFinish(pack, part);
   }
 
   /// Stream-hash [file] in chunks; never loads a whole pack (up to
