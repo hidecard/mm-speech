@@ -315,11 +315,18 @@ class _TranslationScreenState extends State<TranslationScreen> {
                           const SizedBox(height: 16),
                           Row(
                             children: [
-                              Text(
-                                'Original / Myanmar',
-                                style: theme.textTheme.titleMedium,
+                              // Expanded+ellipsis, not Spacer: same
+                              // large-text phone overflow as Convert's
+                              // output header row.
+                              Expanded(
+                                child: Text(
+                                  'Original / Myanmar',
+                                  style: theme.textTheme.titleMedium,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                              const Spacer(),
+                              const SizedBox(width: 8),
                               Text(
                                 '${_units.where((u) => u.quality == 'check').length}'
                                 ' to check',

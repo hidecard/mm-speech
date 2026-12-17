@@ -263,8 +263,18 @@ class _ConvertScreenState extends State<ConvertScreen> {
             const Divider(),
             Row(
               children: [
-                Text('Output · ရလဒ်', style: theme.textTheme.titleMedium),
-                const Spacer(),
+                // Expanded+ellipsis, not Spacer: at large system
+                // text on a 360 phone the two labels together are
+                // wider than the row and overflowed.
+                Expanded(
+                  child: Text(
+                    'Output · ရလဒ်',
+                    style: theme.textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
                 Text(
                   '${_output.length} chars',
                   style: theme.textTheme.bodySmall,

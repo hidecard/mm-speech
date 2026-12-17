@@ -631,8 +631,8 @@ class _HomeScreenState extends State<HomeScreen> {
           (pack) => widget.modelManager.stateOf(pack) == ModelState.installed,
         )
         .length;
-    // Whisper is ready with the shared vocab plus either the base
-    // pair or the small pair — not all five packs.
+    // Whisper is ready with the shared vocab plus any one size pair
+    // (tiny, base or small) — not all seven packs.
     final whisperReady =
         group.idPrefix == 'whisper-' &&
         packs.any(
@@ -641,6 +641,13 @@ class _HomeScreenState extends State<HomeScreen> {
               widget.modelManager.stateOf(pack) == ModelState.installed,
         ) &&
         (['whisper-base-encoder', 'whisper-base-decoder'].every(
+              (id) => packs.any(
+                (pack) =>
+                    pack.id == id &&
+                    widget.modelManager.stateOf(pack) == ModelState.installed,
+              ),
+            ) ||
+            ['whisper-tiny-encoder', 'whisper-tiny-decoder'].every(
               (id) => packs.any(
                 (pack) =>
                     pack.id == id &&
