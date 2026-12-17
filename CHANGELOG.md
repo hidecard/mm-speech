@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.1 (test build, Advanced TTS + Long Text)
+
+- **Voice preview** per installed voice, **favorite** (star) and
+  **recently used** voices, persisted locally.
+- **Volume** (0–1.5×), **sentence pause** (0–2000 ms between
+  segments) and **pitch** (±6 semitones, DSP resample — duration
+  changes inversely; the Nara model has no pitch parameter, stated
+  in UI).
+- **Long text** up to 50,000 chars: automatic segmentation,
+  per-segment progress + cancel, concatenation with pauses,
+  segment list with **regenerate selected segment**.
+- **TTS projects**: save/reopen/delete locally (text, voice,
+  speed/volume/pause/pitch, pronunciation mode, segments) as JSON.
+- **Export MP3** via bundled/system FFmpeg libmp3lame where
+  available (honest error + WAV fallback where the encoder is
+  absent, e.g. minimal Android FFmpeg).
+
 ## 0.9.0 (test build, Live Dictation + Custom Dictionary)
 
 - **Live Dictation**: shorter pseudo-live chunks (max ~4 s, earlier
