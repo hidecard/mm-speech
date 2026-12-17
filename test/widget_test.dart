@@ -214,7 +214,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Speak'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('Voice not installed'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.textContaining('Voice not installed'), findsOneWidget);
+    // Voice cards are above; scroll back up to verify the picker.
+    await tester.scrollUntilVisible(
+      find.textContaining('Thazin'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.textContaining('Shoon'), findsWidgets);
     expect(find.textContaining('Thazin'), findsWidgets);
     // Speak button disabled until a voice is installed.

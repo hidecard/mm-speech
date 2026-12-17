@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mm_speech/core/model_catalog.dart';
+import 'package:mm_speech/core/tts_project.dart';
 import 'package:mm_speech/core/tts_service.dart';
 
 void main() {
@@ -45,5 +47,51 @@ void main() {
         ),
       );
     }
+  });
+
+  test('volume and pitch DSP', () {
+    final pcm = Uint8List.fromList([0, 64, 0, 192, 0, 64, 0, 192]);
+    final quiet = applyVolumePcm16(pcm, 0.5);
+    expect(ByteData.sublistView(quiet).getInt16(0, Endian.little), 8192);
+    final loud = applyVolumePcm16(pcm, 10);
+    expect(ByteData.sublistView(loud).getInt16(0, Endian.little), 32767);
+    expect(pitchShiftPcm16(pcm, 12).length, pcm.length ~/ 2);
+    expect(pitchShiftPcm16(pcm, -12).length, pcm.length * 2);
+    expect(pitchShiftPcm16(pcm, 0), pcm);
+  });
+
+  test('project + voice prefs JSON round-trip', () async {
+    final tmp = await Directory.systemTemp.createTemp('tts_proj');
+    addTearDown(() => tmp.delete(recursive: true));
+    final store = TtsProjectStore(file: File('${tmp.path}/p.json'));
+    await store.save(
+      const TtsProject(
+        id: 'a',
+        title: 'T',
+        text: 'မင်္ဂလာပါ',
+        voiceId: 'nara-mini-shoon',
+        speed: 1.2,
+        volume: 0.8,
+        pauseMs: 500,
+        pitchSemitones: 2,
+        mode: 'auto',
+        segments: [
+          TtsSegmentData(text: 'မင်္ဂလာပါ', wavPath: '/x.wav', durationMs: 900),
+        ],
+        updatedAtMs: 1,
+      ),
+    );
+    final store2 = TtsProjectStore(file: File('${tmp.path}/p.json'));
+    await store2.load();
+    expect(store2.projects.single.pauseMs, 500);
+    expect(store2.projects.single.segments.single.durationMs, 900);
+    final prefs = VoicePrefsStore(file: File('${tmp.path}/v.json'));
+    await prefs.toggleFavorite('nara-mini-shoon');
+    await prefs.markRecent('nara-mini-thazin');
+    await prefs.markRecent('nara-mini-shoon');
+    final prefs2 = VoicePrefsStore(file: File('${tmp.path}/v.json'));
+    await prefs2.load();
+    expect(prefs2.isFavorite('nara-mini-shoon'), isTrue);
+    expect(prefs2.recent, ['nara-mini-shoon', 'nara-mini-thazin']);
   });
 }
