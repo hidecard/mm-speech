@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0 (test build, other-language transcription + Myanmar translation)
+
+- **Transcribe source-language picker**: Myanmar keeps using freecoco;
+  English, Chinese, Japanese, Korean, Thai, and Auto-detect use
+  Whisper-base int8 ONNX packs (77,931,213 B total, SHA-256 pinned,
+  MIT weights / Apache-2.0 ONNX export). Uploaded MP3/video files use
+  the existing FFmpeg extraction path, then produce the original
+  transcript and timed SRT/VTT subtitles. Whisper-base Chinese and
+  Thai transcripts can be rough.
+- **Translate to Myanmar**: SMaLL-100 ONNX packs (614,866,478 B total,
+  SHA-256 pinned, MIT) translate timed segments directly into Burmese
+  on-device with beam search. The UI labels this gist-level; names and
+  numbers should be checked. Myanmar TXT/SRT/VTT exports are separate,
+  burn-in prefers Myanmar segments when translated, and History saves
+  the Myanmar result when available.
+- No cloud API is used. Models download only when the user chooses the
+  relevant language/feature and are checksum-verified before use.
+
 ## 0.5.0 (test build, FFmpeg bundling + signing readiness)
 
 - **FFmpeg bundled** (docs/FFMPEG.md): Android ships a cross-built

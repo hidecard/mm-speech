@@ -14,7 +14,7 @@ and your audio and text never leave your phone or computer.
 | Tool | What it does |
 | --- | --- |
 | **Dictate** | Speak Burmese → text |
-| **Transcribe** | Audio or video file → Burmese text + SRT/VTT subtitles, with optional subtitle burn-in video export |
+| **Transcribe** | Audio or video file → text + SRT/VTT subtitles; Myanmar uses freecoco, English/Chinese/Japanese/Korean/Thai can use Whisper-base and translate into Myanmar, with optional subtitle burn-in |
 | **Speak** | Burmese text → natural AI voice, WAV export |
 | **Convert** | Zawgyi ⇄ Unicode conversion and text cleanup |
 
@@ -30,10 +30,12 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **v0.5.0 test build (M4 done, M5 signing readiness).** All four
-tools are live: Dictate (mic, chunked pseudo-live), Transcribe
-(audio/video file → text + SRT/VTT, subtitle burn-in with bundled
-LGPL FFmpeg + libass and a bundled Noto Sans Myanmar font), Speak
+🚧 **v0.6.0 test build (other-language transcription + Myanmar
+translation).** All four tools are live: Dictate (mic, chunked
+pseudo-live), Transcribe (audio/video file → text + SRT/VTT, subtitle
+burn-in with bundled LGPL FFmpeg + libass and a bundled Noto Sans
+Myanmar font; other languages via Whisper-base, then optional
+on-device SMaLL-100 translation into Myanmar), Speak
 (Burmese text → Nara Mini v1 AI voice, 4 voices, speed control, WAV
 export) and Convert (Zawgyi ⇄ Unicode with auto-detection, mixed-text
 normalization and cleanup — pure Dart, no model needed). Engines run
@@ -42,8 +44,9 @@ SHA-256-verified model packs downloaded on demand. Release signing
 is wired but waiting on owner credentials — see
 [docs/SIGNING.md](docs/SIGNING.md); FFmpeg bundling details in
 [docs/FFMPEG.md](docs/FFMPEG.md).
-M0 spike: **freecoco fp16 is the sole ASR engine** (CER 1.50% on real
-human Burmese speech; Whisper dropped from v1). Plan, spike report
+M0 spike: **freecoco fp16 is the Burmese ASR engine** (CER 1.50% on
+real human Burmese speech; Whisper is not used for Burmese). Whisper-base
+is used only for other languages. Plan, spike report
 and architecture: [docs/PLAN.md](docs/PLAN.md),
 [docs/M0-SPIKE.md](docs/M0-SPIKE.md),
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -60,8 +63,13 @@ flutter run
 
 - Models are separate downloadable packs (SHA-256 verified). After download,
   every tool works fully offline.
-- Speech recognition: freococo `myanmar_asr` (ONNX, Apache-2.0), chosen by
-  the M0 spike over Burmese fine-tuned Whisper.
+- Speech recognition: freococo `myanmar_asr` (ONNX, Apache-2.0) for
+  Burmese, chosen by the M0 spike over Burmese fine-tuned Whisper;
+  Whisper-base int8 (MIT weights, Apache-2.0 ONNX export, 77.9 MB) for
+  English/Chinese/Japanese/Korean/Thai.
+- Myanmar translation: SMaLL-100 ONNX (MIT, 614.9 MB), direct
+  source-language → Myanmar, gist-level and fully on-device. See
+  [docs/OTHER-LANGUAGE.md](docs/OTHER-LANGUAGE.md).
 - Burmese voices: Nara Mini v1 (Apache-2.0), shared with
   [Mm Cut](https://github.com/hidecard/mm-cut).
 - Native inference runs in-process (Rust + ONNX Runtime via

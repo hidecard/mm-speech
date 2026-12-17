@@ -19,10 +19,17 @@ downloads or bundles keep their own licences:
 | Nara Burmese frontend (G2P) | Ported to Rust in `rust_core/src/g2p.rs` (via Mm Cut), modified: hand-rolled scanners, embedded tables, small English lexicon + letter spelling, names emitted as phonemes directly | Apache-2.0 (same attribution as above) |
 | audioplayers 6.7.1 | Speak playback | MIT |
 | zip crate 2.x | .nara voice-package reading | MIT |
+| OpenAI Whisper-base weights | Other-language speech recognition (English/Chinese/Japanese/Korean/Thai; not Burmese) | MIT |
+| onnx-community Whisper-base ONNX export | Quantized encoder/decoder packs + vocab, pinned revision `27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c`, 77,931,213 B total | Apache-2.0 |
+| SMaLL-100 model | Direct translation into Myanmar | MIT — alirezamsh/small100 |
+| casawolice SMaLL-100 ONNX export | Encoder/decoder/tokenizer packs, pinned revision `5c2c73ac70bee9c58f5a7ac5e84a36bee25db8ee`, 614,866,478 B total | MIT |
 | MyanmarTTS (StableTTS + Vocos) | Experimental future voice engine | CC0 1.0 weights, MIT code/vocoder |
 | Rabbit Converter (Rabbit-Node) | Zawgyi ⇄ Unicode conversion rules, ported to Dart in `lib/core/zawgyi_rules.dart` (rule order preserved) | MIT — Copyright (c) 2015 Rabbit-Converter, https://github.com/Rabbit-Converter/Rabbit-Node |
 
-Whisper was dropped from Mm Speech v1 by the M0 spike (it remains in
-Mm Cut). No model is bundled in this repository; models are downloaded
-separately by the app (ASR from the `models-v1` release, voices from
+Whisper is not used for Burmese: the M0 spike found Burmese Whisper
+unusable, so Burmese remains on freecoco. Whisper-base is used only for
+other languages. NLLB-200 was evaluated for Myanmar translation but is
+not shipped because its weights are CC BY-NC-4.0. No model is bundled
+in this repository; models are downloaded separately by the app (Burmese
+ASR from the `models-v1` release, voices and other-language packs from
 upstream Hugging Face) and verified by SHA-256 before use.
