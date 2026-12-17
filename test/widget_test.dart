@@ -68,10 +68,7 @@ void main() {
     // Fuller workspace names and the honest Translation routing.
     expect(find.textContaining('Transcribe & Subtitle'), findsOneWidget);
     expect(find.textContaining('Text to Speech'), findsOneWidget);
-    expect(
-      find.textContaining('Other language → Myanmar in Transcribe'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Translation workspace'), findsOneWidget);
     expect(find.textContaining('Zawgyi/Unicode Convert'), findsOneWidget);
 
     // No saved history in the test: honest empty state, no fake rows.
@@ -190,16 +187,18 @@ void main() {
     expect(find.textContaining('freecoco-a'), findsWidgets);
   });
 
-  testWidgets('translation card opens the transcribe flow', (tester) async {
+  testWidgets('translation card opens the translation workspace', (
+    tester,
+  ) async {
     tallPhone(tester);
     final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
     await tester.pumpWidget(testApp(manager, tmp));
     await tester.pump();
     await tester.tap(find.text('Translation'));
     await tester.pumpAndSettle();
-    // Same screen as Transcribe, with its language picker.
-    expect(find.text('Myanmar · မြန်မာ'), findsOneWidget);
-    expect(find.text('English'), findsOneWidget);
+    expect(find.text('Translation · မြန်မာသို့ ပြန်'), findsOneWidget);
+    expect(find.text('Paragraph'), findsOneWidget);
+    expect(find.text('Sentence'), findsOneWidget);
   });
 
   testWidgets('speak shows voice picker and honest not-installed gate', (

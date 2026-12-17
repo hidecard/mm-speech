@@ -184,6 +184,44 @@ void main() {
     );
   });
 
+  // v0.12 Translation workspace responsive proof.
+  testWidgets('golden translation phone light', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'translation_phone_light',
+      const Size(360, 800),
+      Brightness.light,
+      tapText: 'Translation',
+    );
+  });
+  testWidgets('golden translation tablet dark', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'translation_tablet_dark',
+      const Size(768, 1024),
+      Brightness.dark,
+      tapText: 'Translation',
+    );
+  });
+  testWidgets('golden translation desktop light', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'translation_desktop_light',
+      const Size(1280, 800),
+      Brightness.light,
+      tapText: 'Translation',
+    );
+  });
+  testWidgets('golden translation desktop dark', skip: !hasGoldens, (t) async {
+    await shot(
+      t,
+      'translation_desktop_dark',
+      const Size(1280, 800),
+      Brightness.dark,
+      tapText: 'Translation',
+    );
+  });
+
   // Subtitle Studio responsive proof: 360 / 768 / 1280, light+dark.
   Future<void> studioShot(
     WidgetTester tester,
