@@ -229,7 +229,7 @@ jobs:
           cp -r "$BUNDLE"/. pkg/opt/mm-speech/
           cat > pkg/DEBIAN/control <<'EOF'
           Package: mm-speech
-          Version: 0.3.1
+          Version: 0.4.0
           Section: utils
           Priority: optional
           Architecture: amd64
