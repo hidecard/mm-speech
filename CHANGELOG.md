@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1 (test build, Windows burn-in fix)
+
+- Fix subtitle burn-in on Windows: the `fontsdir=C:/Users/…` drive
+  colon broke FFmpeg filter parsing (single-level escaping). Filter
+  option values now use correct two-level FFmpeg escaping.
+
 ## 0.6.0 (test build, other-language transcription + Myanmar translation)
 
 - **Transcribe source-language picker**: Myanmar keeps using freecoco;
