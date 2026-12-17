@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.0 (stability release; signing owner-gated)
+
+- **Stability audit fixes**: post-startup errors no longer replace
+  the running app; model verify errors are awaited and surfaced;
+  downloads have timeouts and byte caps (model packs and app
+  update, with size verification before install); history capped
+  at 500 entries with an oversized-file guard; translation units
+  hard-capped; batch/subtitle/translation dispose cancels work;
+  old Speak outputs pruned after 7 days (project-referenced files
+  kept); friendly error text strips raw paths.
+- **Rust guards**: WAV channel/sample-rate validation and 4-hour
+  decoded-audio cap; FFmpeg 2-hour deadline with capped stderr
+  (no pipe deadlock), waveform bucket clamp, finite-value checks;
+  translation hard-splits oversized sentences and caps tokenizer
+  vocab; TTS duration-expansion cap; Whisper language-token bounds
+  check; session lock poisoning recovers instead of bricking an
+  engine until restart.
+- **Not claimed**: release signing is still owner-gated
+  (docs/SIGNING.md) — builds remain unsigned/debug-signed until
+  the owner adds keystore secrets; real-device regression on all
+  four platforms is still owed.
+
 ## 0.12.0 (test build, Translation + Converter improvements)
 
 - **Translation workspace**: dashboard Translation card now opens its

@@ -17,6 +17,11 @@ and your audio and text never leave your phone or computer.
 | **Transcribe** | Audio or video file → text + SRT/VTT subtitles; Myanmar uses freecoco, English/Chinese/Japanese/Korean/Thai can use Whisper base/small and translate into Myanmar, with optional subtitle burn-in |
 | **Speak** | Burmese text → natural AI voice, WAV export |
 | **Convert** | Zawgyi ⇄ Unicode conversion and text cleanup |
+| **Subtitle Studio** | Edit/style subtitles, ASS export, styled burn-in |
+| **Translation** | Other languages → Myanmar workspace (gist-level, labelled) |
+| **Batch** | Queue many audio/video files for transcription |
+| **Audio Tools** | Trim/merge/split/waveform/volume/speed/silence/normalize/convert |
+| **Models** | Download/update/verify model packs (SHA-256, resume) |
 
 ## Platforms
 
