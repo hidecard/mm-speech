@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/asr_service.dart';
 import '../core/history_store.dart';
 import '../core/model_manager.dart';
+import '../core/translate_service.dart';
 import '../core/tts_service.dart';
 import '../core/rust_bridge.dart';
 import 'convert_screen.dart';
@@ -42,7 +43,7 @@ const List<ToolInfo> tools = [
   ToolInfo(
     titleEn: 'Transcribe',
     titleMy: 'စာနှင့် subtitle ထုတ်',
-    description: 'Audio or video file → Burmese text + SRT subtitles.',
+    description: 'Audio/video → text + subtitles; other languages → Myanmar.',
     icon: Icons.subtitles,
     milestone: null,
   ),
@@ -68,12 +69,14 @@ class HomeScreen extends StatelessWidget {
     required this.modelManager,
     required this.asrService,
     required this.ttsService,
+    required this.translateService,
     required this.historyStore,
   });
 
   final ModelManager modelManager;
   final AsrService asrService;
   final TtsService ttsService;
+  final TranslateService translateService;
   final HistoryStore historyStore;
 
   Widget _toolScreen(ToolInfo tool) {
@@ -87,6 +90,7 @@ class HomeScreen extends StatelessWidget {
       case 'Transcribe':
         return TranscribeScreen(
           asrService: asrService,
+          translateService: translateService,
           modelManager: modelManager,
           historyStore: historyStore,
         );

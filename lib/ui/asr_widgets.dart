@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 
 import '../core/asr_service.dart';
 import '../core/history_store.dart';
+import '../core/model_catalog.dart';
 import '../core/model_manager.dart';
 import 'models_screen.dart';
 
@@ -66,6 +67,129 @@ class ModelGatePanel extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Download rows for a set of model packs (Whisper / SMaLL-100
+/// gates): name, size, state, install/cancel/delete. Listens to the
+/// manager so progress updates live.
+class PackDownloadList extends StatelessWidget {
+  const PackDownloadList({
+    super.key,
+    required this.packs,
+    required this.modelManager,
+  });
+
+  final List<ModelPack> packs;
+  final ModelManager modelManager;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: modelManager,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final pack in packs) _row(context, pack)],
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, ModelPack pack) {
+    final theme = Theme.of(context);
+    final state = modelManager.stateOf(pack);
+    final error = modelManager.errorOf(pack);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${pack.name} · ${pack.sizeLabel}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              switch (state) {
+                ModelState.installed => const Chip(
+                  avatar: Icon(Icons.check_circle, size: 16),
+                  label: Text('Installed'),
+                  visualDensity: VisualDensity.compact,
+                ),
+                ModelState.downloading ||
+                ModelState.verifying => TextButton.icon(
+                  icon: const Icon(Icons.cancel, size: 18),
+                  label: Text(
+                    state == ModelState.verifying
+                        ? 'Verifying…'
+                        : '${(modelManager.progressOf(pack) * 100).round()}%',
+                  ),
+                  onPressed: () => modelManager.cancel(pack),
+                ),
+                _ => FilledButton.tonalIcon(
+                  icon: const Icon(Icons.download, size: 18),
+                  label: const Text('Download'),
+                  onPressed: pack.installable
+                      ? () => modelManager.install(pack)
+                      : null,
+                ),
+              },
+            ],
+          ),
+          if (state == ModelState.downloading)
+            LinearProgressIndicator(value: modelManager.progressOf(pack)),
+          if (error != null)
+            Text(error, style: TextStyle(color: theme.colorScheme.error)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Gate panel for a pack set that is not installed yet (other-
+/// language Whisper, SMaLL-100 translation): honest sizes + inline
+/// download, no fake results.
+class PackGatePanel extends StatelessWidget {
+  const PackGatePanel({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.packs,
+    required this.modelManager,
+  });
+
+  final String title;
+  final String body;
+  final List<ModelPack> packs;
+  final ModelManager modelManager;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.download_for_offline, size: 28),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(title, style: theme.textTheme.titleMedium),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(body, style: theme.textTheme.bodySmall),
+            const SizedBox(height: 8),
+            PackDownloadList(packs: packs, modelManager: modelManager),
+          ],
         ),
       ),
     );
