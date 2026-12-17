@@ -16,6 +16,7 @@ import 'speak_screen.dart';
 import 'subtitle_studio_screen.dart';
 import 'tool_screen.dart';
 import 'transcribe_screen.dart';
+import 'translation_screen.dart';
 
 class ToolInfo {
   const ToolInfo({
@@ -72,9 +73,9 @@ const List<ToolInfo> tools = [
   ToolInfo(
     titleEn: 'Translation',
     titleMy: 'အခြားဘာသာ → မြန်မာ',
-    // Honest routing: there is no separate translation screen; this
-    // opens Transcribe, where the other-language flow lives.
-    description: 'Other language → Myanmar in Transcribe.',
+    description:
+        'Translation workspace: other language → Myanmar side by side, '
+        'paragraph/sentence, glossary protection, quality flags.',
     icon: Icons.translate,
     milestone: null,
   ),
@@ -220,10 +221,13 @@ class _HomeScreenState extends State<HomeScreen> {
           modelManager: widget.modelManager,
           historyStore: widget.historyStore,
         );
-      case 'Transcribe':
       case 'Translation':
-        // Translation is the other-language flow inside Transcribe;
-        // both cards open the same real screen.
+        return TranslationScreen(
+          translateService: widget.translateService,
+          historyStore: widget.historyStore,
+          workDir: widget.asrService.appDir,
+        );
+      case 'Transcribe':
         return TranscribeScreen(
           asrService: widget.asrService,
           translateService: widget.translateService,
@@ -730,6 +734,8 @@ class _HomeScreenState extends State<HomeScreen> {
         return Icons.record_voice_over;
       case 'convert':
         return Icons.swap_horiz;
+      case 'translate':
+        return Icons.translate;
       case 'transcribe':
       default:
         return Icons.subtitles;
@@ -744,6 +750,8 @@ class _HomeScreenState extends State<HomeScreen> {
         return 'Text to speech';
       case 'convert':
         return 'Conversion';
+      case 'translate':
+        return 'Translation';
       case 'transcribe':
         return 'Transcription';
       default:
