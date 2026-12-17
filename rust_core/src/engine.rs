@@ -73,9 +73,7 @@ mod imp {
     /// so a future export variant does not silently break decoding.
     fn run_chunk(model_path: &str, chunk: &[f32]) -> Result<Vec<i64>, String> {
         let env = environment()?;
-        let mut guard = session_slot()
-            .lock()
-            .map_err(|_| "ASR session lock poisoned".to_string())?;
+        let mut guard = session_slot().lock().unwrap_or_else(|e| e.into_inner());
         let needs_load = guard
             .as_ref()
             .map(|c| c.model_path != model_path)

@@ -28,7 +28,7 @@ pub fn make_srt(cues: &[SrtCue]) -> String {
         let end = if cue.end_ms > cue.start_ms {
             cue.end_ms
         } else {
-            cue.start_ms + 1
+            cue.start_ms.saturating_add(1)
         };
         out.push_str(&format!(
             "{}\n{} --> {}\n{}\n\n",
@@ -58,7 +58,7 @@ pub fn make_vtt(cues: &[SrtCue]) -> String {
         let end = if cue.end_ms > cue.start_ms {
             cue.end_ms
         } else {
-            cue.start_ms + 1
+            cue.start_ms.saturating_add(1)
         };
         out.push_str(&format!(
             "{} --> {}\n{}\n\n",

@@ -221,9 +221,62 @@ fn run_ffmpeg(ffmpeg: &Path, args: &[String], cwd: Option<&Path>) -> Result<(), 
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
-    let out = cmd
-        .output()
+    // v1.0: deadline so a hung FFmpeg cannot block forever.
+    cmd.stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = cmd
+        .spawn()
         .map_err(|e| format!("cannot run {}: {e}", ffmpeg.display()))?;
+    let err_thread = child.stderr.take().map(|mut pipe| {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 8192];
+            loop {
+                match pipe.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        buf.extend_from_slice(&chunk[..n]);
+                        if buf.len() > 65536 {
+                            let cut = buf.len() - 65536;
+                            buf.drain(..cut);
+                        }
+                    }
+                }
+            }
+            buf
+        })
+    });
+    if let Some(mut out_pipe) = child.stdout.take() {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut sink = [0u8; 8192];
+            while matches!(out_pipe.read(&mut sink), Ok(n) if n > 0) {}
+        });
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2 * 3600);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) => {
+                if std::time::Instant::now() > deadline {
+                    let _ = child.kill();
+                    return Err("FFmpeg timed out after 2 hours".to_string());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            Err(e) => return Err(format!("FFmpeg wait failed: {e}")),
+        }
+    };
+    let stderr_buf = err_thread.and_then(|t| t.join().ok()).unwrap_or_default();
+    struct Out {
+        status: std::process::ExitStatus,
+        stderr: Vec<u8>,
+    }
+    let out = Out {
+        status,
+        stderr: stderr_buf,
+    };
     if out.status.success() {
         return Ok(());
     }
@@ -381,6 +434,12 @@ pub fn audio_tool_args(
     end_ms: i64,
     value: f64,
 ) -> Result<Vec<String>, String> {
+    if inputs.is_empty() {
+        return Err("no input file".into());
+    }
+    if !value.is_finite() {
+        return Err("invalid numeric value".into());
+    }
     let mut args: Vec<String> = vec!["-hide_banner".into(), "-nostdin".into(), "-y".into()];
     let tail = |args: &mut Vec<String>| {
         args.extend(["-vn".into(), "-c:a".into(), encoder.into(), output.into()]);
@@ -528,7 +587,10 @@ pub fn waveform_peaks(ffmpeg: &Path, input: &str, buckets: u32) -> Result<Vec<f3
             tail.join(" | ")
         ));
     }
-    Ok(peaks_from_s16le(&out.stdout, buckets.max(1) as usize))
+    Ok(peaks_from_s16le(
+        &out.stdout,
+        buckets.clamp(1, 4096) as usize,
+    ))
 }
 
 pub fn peaks_from_s16le(bytes: &[u8], buckets: usize) -> Vec<f32> {

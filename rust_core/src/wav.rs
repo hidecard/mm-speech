@@ -57,8 +57,17 @@ pub fn decode_wav(bytes: &[u8]) -> Result<Audio, String> {
     }
     let (format, channels, sample_rate, bits) = fmt.ok_or("WAV missing fmt chunk")?;
     let data = data.ok_or("WAV missing data chunk")?;
-    if channels == 0 || sample_rate == 0 {
-        return Err("WAV has zero channels or sample rate".to_string());
+    if channels == 0 || channels > 8 {
+        return Err(format!("unsupported WAV channel count {channels}"));
+    }
+    if !(4_000..=192_000).contains(&sample_rate) {
+        return Err(format!("unsupported WAV sample rate {sample_rate}"));
+    }
+    // v1.0 long-audio guard: cap decoded duration at 4 hours so a
+    // corrupt/huge file cannot OOM the phone.
+    let max_frames = sample_rate as u64 * 4 * 3600;
+    if (data.len() as u64) > max_frames * (bits as u64 / 8).max(1) * channels as u64 {
+        return Err("audio is longer than 4 hours; split it first".to_string());
     }
     let width = (bits / 8) as usize;
     if width == 0 {
@@ -116,7 +125,7 @@ pub fn resample_linear(samples: &[f32], from_rate: u32, to_rate: u32) -> Vec<f32
         return samples.to_vec();
     }
     let ratio = from_rate as f64 / to_rate as f64;
-    let out_len = ((samples.len() as f64) / ratio).floor() as usize;
+    let out_len = (((samples.len() as f64) / ratio).floor() as usize).min(16_000 * 4 * 3600);
     let mut out = Vec::with_capacity(out_len);
     for i in 0..out_len {
         let pos = i as f64 * ratio;

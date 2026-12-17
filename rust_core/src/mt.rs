@@ -251,8 +251,8 @@ impl BpeTokenizer {
                 }
             }
         }
-        if vocab.is_empty() {
-            return Err("tokenizer JSON: empty vocab".to_string());
+        if vocab.is_empty() || max_id > 1_000_000 {
+            return Err("tokenizer JSON: empty or oversized vocab".to_string());
         }
         let mut id_to_token = vec![String::new(); (max_id + 1) as usize];
         for (piece, id) in &vocab {
@@ -392,7 +392,10 @@ impl BpeTokenizer {
 pub fn split_chunks(text: &str, max_chars: usize) -> Vec<String> {
     let mut chunks = Vec::new();
     let mut current = String::new();
-    for sentence in split_sentences(text) {
+    for sentence in split_sentences(text)
+        .into_iter()
+        .flat_map(|s| hard_split(&s, max_chars.max(50)))
+    {
         if !current.is_empty() && current.chars().count() + sentence.chars().count() > max_chars {
             chunks.push(current.trim().to_string());
             current = String::new();
@@ -406,6 +409,28 @@ pub fn split_chunks(text: &str, max_chars: usize) -> Vec<String> {
         chunks.push(current.trim().to_string());
     }
     chunks
+}
+
+fn hard_split(text: &str, max_chars: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text.trim();
+    while rest.chars().count() > max_chars {
+        let byte_cut = rest
+            .char_indices()
+            .nth(max_chars)
+            .map(|(i, _)| i)
+            .unwrap_or(rest.len());
+        let cut = rest[..byte_cut]
+            .rfind(' ')
+            .filter(|&i| i > byte_cut / 2)
+            .unwrap_or(byte_cut);
+        out.push(rest[..cut].trim().to_string());
+        rest = rest[cut..].trim();
+    }
+    if !rest.is_empty() {
+        out.push(rest.to_string());
+    }
+    out
 }
 
 fn split_sentences(text: &str) -> Vec<String> {
@@ -712,9 +737,7 @@ mod imp {
         if text.is_empty() {
             return Ok(String::new());
         }
-        let mut guard = slot()
-            .lock()
-            .map_err(|_| "translation session lock poisoned".to_string())?;
+        let mut guard = slot().lock().unwrap_or_else(|e| e.into_inner());
         let needs_load = guard
             .as_ref()
             .map(|c| {

@@ -372,6 +372,9 @@ pub fn expand_frames(
         })
         .collect();
     let total: usize = repeats.iter().sum();
+    if total > 24_000 * 600 {
+        return Err("TTS duration output too large (corrupt model?)".into());
+    }
     let mut out = vec![0f32; channels * total];
     for ch in 0..channels {
         let mut dst = ch * total;

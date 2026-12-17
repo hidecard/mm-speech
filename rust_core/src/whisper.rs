@@ -652,6 +652,7 @@ mod imp {
                     None,
                 )?;
                 (LANG_TOKEN_MIN..=LANG_TOKEN_MAX)
+                    .filter(|&t| (t as usize) < logits.len())
                     .max_by(|&a, &b| {
                         logits[a as usize]
                             .partial_cmp(&logits[b as usize])
@@ -721,9 +722,7 @@ mod imp {
         let windows = group_windows(&chunks, 28 * SAMPLE_RATE as usize);
         let forced = language_token(language);
 
-        let mut guard = slot()
-            .lock()
-            .map_err(|_| "Whisper session lock poisoned".to_string())?;
+        let mut guard = slot().lock().unwrap_or_else(|e| e.into_inner());
         let needs_load = guard
             .as_ref()
             .map(|c| c.encoder_path != encoder_path || c.decoder_path != decoder_path)

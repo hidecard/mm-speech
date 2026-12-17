@@ -231,9 +231,7 @@ mod imp {
             return Err("text produced no phonemes".into());
         }
 
-        let mut guard = voice_slot()
-            .lock()
-            .map_err(|_| "TTS session lock poisoned".to_string())?;
+        let mut guard = voice_slot().lock().unwrap_or_else(|e| e.into_inner());
         let needs_load = guard
             .as_ref()
             .map(|c| c.package_path != package_path)
