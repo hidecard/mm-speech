@@ -142,6 +142,42 @@ Future<BridgeSynth> synthesizeToWav({
   outputWavPath: outputWavPath,
 );
 
+/// Run one Audio Tools operation (trim/merge/split/volume/speed/
+/// silence/normalize/convert) through FFmpeg. Returns encoder used;
+/// missing encoders error honestly (see ffmpeg::pick_encoder).
+Future<String> audioTool({
+  required String ffmpeg,
+  required String operation,
+  required List<String> inputs,
+  required String output,
+  required PlatformInt64 startMs,
+  required PlatformInt64 endMs,
+  required double value,
+}) => RustLib.instance.api.crateApiAudioTool(
+  ffmpeg: ffmpeg,
+  operation: operation,
+  inputs: inputs,
+  output: output,
+  startMs: startMs,
+  endMs: endMs,
+  value: value,
+);
+
+/// Waveform peaks 0.0–1.0 in `buckets` columns for `input`.
+Future<Float32List> waveformPeaks({
+  required String ffmpeg,
+  required String input,
+  required int buckets,
+}) => RustLib.instance.api.crateApiWaveformPeaks(
+  ffmpeg: ffmpeg,
+  input: input,
+  buckets: buckets,
+);
+
+/// Encoder names present in this FFmpeg build (honest format UI).
+Future<List<String>> ffmpegEncoders({required String ffmpeg}) =>
+    RustLib.instance.api.crateApiFfmpegEncoders(ffmpeg: ffmpeg);
+
 /// One transcribed segment crossing the bridge.
 class BridgeSegment {
   final PlatformInt64 startMs;
