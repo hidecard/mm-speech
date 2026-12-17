@@ -22,7 +22,7 @@ const Set<String> kKnownModelEngines = {
 /// `models/catalog.json` starts at 2 because it already includes the
 /// Whisper-small packs; every later publish bumps it, and the client
 /// rejects a remote catalog older than the last one it accepted.
-const int kBundledCatalogVersion = 2;
+const int kBundledCatalogVersion = 3;
 
 class ModelPack {
   const ModelPack({
@@ -124,11 +124,14 @@ class ModelPack {
     if (id.startsWith('whisper-small-')) {
       return 'Whisper small int8 · pinned revision';
     }
+    if (id.startsWith('whisper-tiny-')) {
+      return 'Whisper tiny int8 · pinned revision';
+    }
     if (id.startsWith('whisper-base-')) {
       return 'Whisper base int8 · pinned revision';
     }
     if (id == 'whisper-vocab') {
-      return 'Whisper vocabulary · shared by base and small';
+      return 'Whisper vocabulary · shared by tiny, base and small';
     }
     if (id.startsWith('small100-')) {
       return 'SMaLL-100 int8 · pinned revision';
@@ -403,6 +406,48 @@ const List<ModelPack> fallbackCatalog = [
         'by onnx-community (export repo states no licence of its own)',
     downloadUrl:
         'https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/decoder_model_merged_quantized.onnx',
+  ),
+  // Whisper-tiny int8 fast pack (v1.0.1). Pinned HF revision
+  // ff4177021cc41f7db950912b73ea4fdf7d01d8e7; sizes/hashes verified
+  // 2026-12-17 (docs/MODEL-UPDATES.md section 4). Shares whisper-vocab.
+  // New download 40,844,231 B; with vocab 41,880,815 B. Fastest and
+  // smallest, lower accuracy than base (not measured in Mm Speech);
+  // never used for Burmese. Licence labelled exactly as small.
+  ModelPack(
+    id: 'whisper-tiny-encoder',
+    engine: 'whisper',
+    minAppVersion: '1.0.1',
+    name:
+        'Other-language speech recognition, fast — Whisper tiny encoder (int8)',
+    purpose:
+        'Transcribe English/Chinese/Japanese/Korean/Thai audio/video, '
+        'fastest, lower accuracy than base',
+    sizeBytes: 10124990,
+    sha256: '2af4a414ca47aa30f61246017e5fe82b0a8d229281d1255ba666a2a7f6b84d19',
+    license: 'Apache-2.0 (weights; ONNX export repo states no licence)',
+    attribution:
+        'Whisper by OpenAI (Apache-2.0 model card), int8 ONNX export '
+        'by onnx-community (export repo states no licence of its own)',
+    downloadUrl:
+        'https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/encoder_model_quantized.onnx',
+  ),
+  ModelPack(
+    id: 'whisper-tiny-decoder',
+    engine: 'whisper',
+    minAppVersion: '1.0.1',
+    name:
+        'Other-language speech recognition, fast — Whisper tiny decoder (int8)',
+    purpose:
+        'Transcribe English/Chinese/Japanese/Korean/Thai audio/video, '
+        'fastest, lower accuracy than base',
+    sizeBytes: 30719241,
+    sha256: '25e807a962b6349356d0ea5d0dfe530b7e5bf0e2a484aeca0359d03143faddd3',
+    license: 'Apache-2.0 (weights; ONNX export repo states no licence)',
+    attribution:
+        'Whisper by OpenAI (Apache-2.0 model card), int8 ONNX export '
+        'by onnx-community (export repo states no licence of its own)',
+    downloadUrl:
+        'https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/decoder_model_merged_quantized.onnx',
   ),
   // SMaLL-100 int8 (v0.6.0 translate into Myanmar, MIT). Mirror of
   // catalog.rs; pinned HF revision, hashes verified 2026-12-17.

@@ -84,14 +84,21 @@ class InstalledPack {
 
   static InstalledPack? fromJson(String id, Object? raw) {
     if (raw is! Map<String, dynamic>) return null;
-    final size = (raw['sizeBytes'] as num?)?.toInt() ?? 0;
+    // Tolerant: one wrong-typed manifest record must not throw and
+    // lose every record after it in _loadManifest.
+    final size = raw['sizeBytes'] is num
+        ? (raw['sizeBytes'] as num).toInt()
+        : 0;
     if (size <= 0) return null;
+    final version = raw['version'] is num ? (raw['version'] as num).toInt() : 1;
     return InstalledPack(
       id: id,
-      version: (raw['version'] as num?)?.toInt() ?? 1,
-      sha256: raw['sha256'] as String? ?? '',
+      version: version < 1 ? 1 : version,
+      sha256: raw['sha256'] is String ? raw['sha256'] as String : '',
       sizeBytes: size,
-      installedAt: DateTime.tryParse(raw['installedAt'] as String? ?? ''),
+      installedAt: DateTime.tryParse(
+        raw['installedAt'] is String ? raw['installedAt'] as String : '',
+      ),
     );
   }
 }
@@ -667,6 +674,8 @@ class ModelManager extends ChangeNotifier {
       _failOrRestore(pack, '$incompatible — not installable in this version.');
       return false;
     }
+    if (_isActive(pack)) return false;
+    _cancelRequested.remove(pack.id);
     _errors.remove(pack.id);
     _setState(pack, ModelState.verifying, progress: 1);
     await rootDir.create(recursive: true);
@@ -711,6 +720,11 @@ class ModelManager extends ChangeNotifier {
     _setState(pack, ModelState.verifying, progress: 1);
     final (byteCount, digest) = await _hashFile(part);
     _partBytes[pack.id] = byteCount;
+    if (_cancelRequested.contains(pack.id)) {
+      // Cancel pressed during verification: keep the partial for
+      // resume instead of installing anyway.
+      return _finishCancelled(pack, part, knownPartBytes: byteCount);
+    }
     if (byteCount < pack.sizeBytes) {
       // Truncated transfer, not a checksum verdict: keep the partial
       // so Retry resumes instead of starting over.
@@ -791,6 +805,7 @@ class ModelManager extends ChangeNotifier {
   /// until a verify passes.
   Future<bool> verifyInstalled(ModelPack pack) async {
     if (_isActive(pack)) return false;
+    await _loadManifest();
     final file = fileFor(pack);
     final size = await fileLengthOrZero(file);
     _installedBytes[pack.id] = size;
@@ -860,6 +875,7 @@ class ModelManager extends ChangeNotifier {
   /// download/verify for this pack is running (Cancel first).
   Future<void> delete(ModelPack pack) async {
     if (_isActive(pack)) return;
+    await _loadManifest();
     await _deleteQuietly(fileFor(pack));
     await _deleteQuietly(_partFileFor(pack));
     await _deleteQuietly(_backupFileFor(pack));

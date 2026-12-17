@@ -25,6 +25,9 @@ class TtsResult {
 /// then ၊ clauses) — mirrors the Rust frontend's split_speech so each
 /// bridge call stays inside the model context.
 List<String> splitSpeechChunks(String text, {int limit = 200}) {
+  if (limit < 1) {
+    throw ArgumentError.value(limit, 'limit', 'must be at least 1');
+  }
   final units = <String>[];
   for (final sentence in _splitAfter(text, const ['။', '!', '?', '…', '\n'])) {
     for (final clause in _splitAfter(sentence, const ['၊'])) {
@@ -32,7 +35,12 @@ List<String> splitSpeechChunks(String text, {int limit = 200}) {
       while (rest.length > limit) {
         final head = rest.substring(0, limit);
         final cut = head.lastIndexOf(' ');
-        final take = cut > 0 ? cut : limit;
+        var take = cut > 0 ? cut : limit;
+        // Never split a surrogate pair (emoji) at the hard cut.
+        if (take > 1) {
+          final unit = rest.codeUnitAt(take - 1);
+          if (unit >= 0xD800 && unit <= 0xDBFF) take--;
+        }
         units.add(head.substring(0, take).trim());
         rest = rest.substring(take).trim();
       }
@@ -83,8 +91,10 @@ Uint8List wavPcmData(Uint8List wav) {
       offset + 8,
     ).getUint32(0, Endian.little);
     if (id == 'data') {
-      final end = (offset + 8 + size).clamp(0, wav.length);
-      return Uint8List.sublistView(wav, offset + 8, end);
+      if (size > wav.length - (offset + 8)) {
+        throw const FormatException('WAV data chunk is truncated');
+      }
+      return Uint8List.sublistView(wav, offset + 8, offset + 8 + size);
     }
     offset += 8 + size + (size.isOdd ? 1 : 0);
   }
@@ -93,6 +103,9 @@ Uint8List wavPcmData(Uint8List wav) {
 
 /// Wrap PCM16 mono samples in a canonical WAV header.
 Uint8List wrapWavPcm16(Uint8List pcm, int sampleRate) {
+  if (sampleRate < 1 || sampleRate > 384000) {
+    throw ArgumentError.value(sampleRate, 'sampleRate', 'out of range');
+  }
   final out = BytesBuilder();
   void ascii(String s) => out.add(s.codeUnits);
   void u32(int v) => out.add(
@@ -120,7 +133,7 @@ Uint8List wrapWavPcm16(Uint8List pcm, int sampleRate) {
 
 /// Apply volume gain (0–1.5) to PCM16, clamped.
 Uint8List applyVolumePcm16(Uint8List pcm, double volume) {
-  if (volume == 1.0) return pcm;
+  if (!volume.isFinite || volume == 1.0) return pcm;
   final view = ByteData.sublistView(pcm);
   final out = Uint8List(pcm.length);
   final ov = ByteData.sublistView(out);
@@ -138,8 +151,10 @@ Uint8List applyVolumePcm16(Uint8List pcm, double volume) {
 /// duration changes inversely with pitch (like tape speed) — the
 /// Nara model has no pitch parameter, so this is DSP, not model pitch.
 Uint8List pitchShiftPcm16(Uint8List pcm, double semitones) {
-  if (semitones == 0) return pcm;
-  final ratio = math.pow(2, semitones / 12).toDouble();
+  if (!semitones.isFinite || semitones == 0 || pcm.length < 2) return pcm;
+  // Clamp to +-2 octaves: an absurd value (corrupt project JSON)
+  // must not request an astronomical output allocation.
+  final ratio = math.pow(2, semitones.clamp(-24, 24) / 12).toDouble();
   final n = pcm.length ~/ 2;
   final outN = (n / ratio).floor();
   final view = ByteData.sublistView(pcm);
@@ -262,7 +277,9 @@ class TtsService {
     var pcm = wavPcmData(await raw.readAsBytes());
     pcm = applyVolumePcm16(pitchShiftPcm16(pcm, pitchSemitones), volume);
     await raw.writeAsBytes(wrapWavPcm16(pcm, result.sampleRate), flush: true);
-    final ms = (pcm.length ~/ 2) * 1000 ~/ result.sampleRate;
+    final ms = result.sampleRate > 0
+        ? (pcm.length ~/ 2) * 1000 ~/ result.sampleRate
+        : 0;
     return TtsSegmentResult(text: text, wavFile: raw, durationMs: ms);
   }
 
@@ -277,10 +294,11 @@ class TtsService {
     final pcm = BytesBuilder();
     var totalMs = 0;
     const sampleRate = 24000;
+    final pause = pauseMs.clamp(0, 10000);
     for (var i = 0; i < segments.length; i++) {
-      if (i > 0 && pauseMs > 0) {
-        pcm.add(Uint8List(sampleRate * pauseMs ~/ 1000 * 2));
-        totalMs += pauseMs;
+      if (i > 0 && pause > 0) {
+        pcm.add(Uint8List(sampleRate * pause ~/ 1000 * 2));
+        totalMs += pause;
       }
       pcm.add(wavPcmData(await segments[i].wavFile.readAsBytes()));
       totalMs += segments[i].durationMs;

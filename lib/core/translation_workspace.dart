@@ -67,6 +67,9 @@ List<String> splitTranslationUnits(String text, TranslationMode mode) {
       var cut = rest.lastIndexOf(' ', kMaxTranslationUnitChars);
       if (cut < kMaxTranslationUnitChars ~/ 2) {
         cut = kMaxTranslationUnitChars;
+        // Never split a surrogate pair (emoji) at the hard cut.
+        final unit = rest.codeUnitAt(cut - 1);
+        if (unit >= 0xD800 && unit <= 0xDBFF) cut--;
       }
       out.add(rest.substring(0, cut).trim());
       rest = rest.substring(cut).trim();
@@ -91,6 +94,12 @@ GlossaryProtection protectGlossary(String text, Map<String, String> glossary) {
   if (glossary.isEmpty) return GlossaryProtection(text, const {});
   final terms = glossary.keys.where((t) => t.trim().isNotEmpty).toList()
     ..sort((a, b) => b.length.compareTo(a.length));
+  // Placeholder prefix must not already occur in the user's text, or
+  // restore would rewrite the user's own XGLOSS0X as a glossary term.
+  var prefix = 'XGLOSS';
+  while (text.toUpperCase().contains(prefix)) {
+    prefix = '${prefix}X';
+  }
   var out = text;
   final placeholders = <String, String>{};
   var index = 0;
@@ -103,7 +112,7 @@ GlossaryProtection protectGlossary(String text, Map<String, String> glossary) {
           )
         : RegExp(RegExp.escape(term.trim()));
     if (!pattern.hasMatch(out)) continue;
-    final token = 'XGLOSS${index}X';
+    final token = '$prefix${index}X';
     index++;
     placeholders[token] = glossary[term]!;
     out = out.replaceAll(pattern, token);

@@ -290,15 +290,25 @@ const _monthNames = [
 /// Spoken Myanmar for an integer, e.g. 123 → `တစ်ရာ့နှစ်ဆယ့်သုံး`,
 /// 1000000 → `တစ်သန်း`. Handles any non-negative int (ကုဋေ = 10⁷
 /// groups above that); negative values get an `အနှုတ်` prefix.
-String myanmarNumberReading(int value) {
-  if (value < 0) return 'အနှုတ် ${myanmarNumberReading(-value)}';
-  if (value == 0) return _digitWords[0];
-  if (value >= 10000000) {
-    final high = value ~/ 10000000;
-    final rest = value % 10000000;
-    final head = '${myanmarNumberReading(high)}ကုဋေ';
-    return rest == 0 ? head : '$head ${myanmarNumberReading(rest)}';
+String myanmarNumberReading(int value) =>
+    // BigInt internally: -(-9223372036854775808) overflows int and
+    // recursed forever; the magnitude is not representable as int.
+    _myanmarBigNumberReading(BigInt.from(value));
+
+String _myanmarBigNumberReading(BigInt value) {
+  if (value < BigInt.zero) {
+    return 'အနှုတ် ${_myanmarBigNumberReading(-value)}';
   }
+  if (value == BigInt.zero) return _digitWords[0];
+  if (value >= BigInt.from(10000000)) {
+    final high = value ~/ BigInt.from(10000000);
+    final rest = value % BigInt.from(10000000);
+    final head = '${_myanmarBigNumberReading(high)}ကုဋေ';
+    return rest == BigInt.zero
+        ? head
+        : '$head ${_myanmarBigNumberReading(rest)}';
+  }
+  final intValue = value.toInt();
   // (place value, unit word, takes the ့ liaison before a smaller part)
   const places = <(int, String, bool)>[
     (1000000, 'သန်း', false),
@@ -310,14 +320,14 @@ String myanmarNumberReading(int value) {
     (1, '', false),
   ];
   final parts = <(String, bool)>[];
-  var rest = value;
+  var rest = intValue;
   for (final (place, unit, liaison) in places) {
     final digit = rest ~/ place;
     if (digit == 0) continue;
     rest -= digit * place;
     // 10 is တစ်ဆယ် in careful reading but plain ဆယ် before a unit
     // (ဆယ့်တစ် = 11); keep တစ်ဆယ် only when it stands alone at 10.
-    final word = place == 10 && digit == 1 && value % 10 != 0
+    final word = place == 10 && digit == 1 && intValue % 10 != 0
         ? 'ဆယ်'
         : '${_digitWords[digit]}$unit';
     parts.add((word, liaison));
@@ -593,6 +603,11 @@ class PronunciationEngine {
         ? (parts[0]!, parts[1]!, parts[2]!)
         : (parts[2]!, parts[1]!, parts[0]!);
     if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    // Reject impossible dates (2026-02-31) — read literally instead.
+    final probe = DateTime.utc(year, month, day);
+    if (probe.year != year || probe.month != month || probe.day != day) {
+      return null;
+    }
     return '${myanmarNumberReading(year)} ခုနှစ် '
         '${_monthNames[month - 1]}လ ${myanmarNumberReading(day)} ရက်';
   }
@@ -620,7 +635,11 @@ class PronunciationEngine {
     final tld = tlds[lower];
     if (tld != null) return tld;
     if (RegExp(r'^\d+$').hasMatch(label)) {
-      return myanmarNumberReading(int.parse(label));
+      // A huge numeric label (long URL segment) overflows int.parse;
+      // read it digit by digit instead of crashing the conversion.
+      final value = int.tryParse(label);
+      if (value != null) return myanmarNumberReading(value);
+      return label.split('').map((d) => _digitWords[int.parse(d)]).join(' ');
     }
     if (label.length <= 3 && RegExp(r'^[A-Za-z]+$').hasMatch(label)) {
       return spellLetters(label);

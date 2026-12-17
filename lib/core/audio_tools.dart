@@ -99,21 +99,56 @@ class AudioToolsService {
 
 /// Peaks from PCM16 WAV bytes (fallback path; unit-tested).
 List<double> wavPeaks(Uint8List bytes, int buckets) {
-  // Locate the 'data' chunk; assume PCM16 (what the app writes).
+  final bucketCount = buckets.clamp(1, 4096);
+  // Walk real RIFF chunks to the 'data' chunk (a substring search
+  // would match "data" inside LIST/metadata payloads) and honour
+  // its declared size; assume PCM16 (what the app writes).
   var offset = -1;
-  for (var i = 0; i + 8 <= bytes.length; i++) {
-    if (bytes[i] == 0x64 &&
-        bytes[i + 1] == 0x61 &&
-        bytes[i + 2] == 0x74 &&
-        bytes[i + 3] == 0x61) {
-      offset = i + 8;
-      break;
+  var dataBytes = 0;
+  if (bytes.length >= 12 &&
+      String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF') {
+    var pos = 12;
+    while (pos + 8 <= bytes.length) {
+      final id = String.fromCharCodes(bytes.sublist(pos, pos + 4));
+      final size = ByteData.sublistView(
+        bytes,
+        pos + 4,
+        pos + 8,
+      ).getUint32(0, Endian.little);
+      if (id == 'data') {
+        offset = pos + 8;
+        dataBytes = size.clamp(0, bytes.length - offset);
+        break;
+      }
+      pos += 8 + size + (size.isOdd ? 1 : 0);
     }
   }
-  if (offset < 0) return List.filled(buckets, 0);
-  final data = ByteData.sublistView(bytes, offset);
+  if (offset < 0) {
+    // Fallback for malformed WAVs whose chunk sizes do not walk
+    // (some writers omit the fmt size): substring scan, honouring
+    // the declared data size when present.
+    for (var i = 0; i + 8 <= bytes.length; i++) {
+      if (bytes[i] == 0x64 &&
+          bytes[i + 1] == 0x61 &&
+          bytes[i + 2] == 0x74 &&
+          bytes[i + 3] == 0x61) {
+        offset = i + 8;
+        final size = ByteData.sublistView(
+          bytes,
+          i + 4,
+          i + 8,
+        ).getUint32(0, Endian.little);
+        dataBytes = size.clamp(0, bytes.length - offset);
+        if (dataBytes == 0) dataBytes = bytes.length - offset;
+        break;
+      }
+    }
+  }
+  if (offset < 0) return List.filled(bucketCount, 0);
+  final data = ByteData.sublistView(bytes, offset, offset + dataBytes);
   final n = data.lengthInBytes ~/ 2;
-  if (n == 0) return List.filled(buckets, 0);
+  if (n == 0) return List.filled(bucketCount, 0);
+  buckets = bucketCount;
   final peaks = List.filled(buckets, 0.0);
   for (var i = 0; i < n; i++) {
     final amp = data.getInt16(i * 2, Endian.little).abs() / 32768.0;
@@ -125,6 +160,7 @@ List<double> wavPeaks(Uint8List bytes, int buckets) {
 
 /// "1:23.5" style label for trim fields.
 String formatSeconds(double s) {
+  if (!s.isFinite || s < 0) return '0.0s';
   final m = s ~/ 60;
   final sec = s - m * 60;
   return m > 0

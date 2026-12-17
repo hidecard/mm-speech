@@ -27,9 +27,11 @@ class HistorySegment {
   };
 
   factory HistorySegment.fromJson(Map<String, dynamic> json) => HistorySegment(
-    startMs: (json['startMs'] as num?)?.toInt() ?? 0,
-    endMs: (json['endMs'] as num?)?.toInt() ?? 0,
-    text: json['text'] as String? ?? '',
+    // Tolerant: a wrong-typed field in one segment must not wipe the
+    // whole history file on load (corrupt/hand-edited JSON salvage).
+    startMs: json['startMs'] is num ? (json['startMs'] as num).toInt() : 0,
+    endMs: json['endMs'] is num ? (json['endMs'] as num).toInt() : 0,
+    text: json['text'] is String ? json['text'] as String : '',
   );
 }
 
@@ -65,15 +67,21 @@ class HistoryEntry {
   };
 
   factory HistoryEntry.fromJson(Map<String, dynamic> json) => HistoryEntry(
-    id: json['id'] as String? ?? '',
-    kind: json['kind'] as String? ?? 'transcribe',
-    title: json['title'] as String? ?? '',
-    text: json['text'] as String? ?? '',
-    segments: ((json['segments'] as List<dynamic>?) ?? const [])
-        .map((e) => HistorySegment.fromJson(e as Map<String, dynamic>))
-        .toList(),
-    createdAtMs: (json['createdAtMs'] as num?)?.toInt() ?? 0,
-    durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
+    id: json['id'] is String ? json['id'] as String : '',
+    kind: json['kind'] is String ? json['kind'] as String : 'transcribe',
+    title: json['title'] is String ? json['title'] as String : '',
+    text: json['text'] is String ? json['text'] as String : '',
+    segments: [
+      if (json['segments'] is List)
+        for (final e in json['segments'] as List)
+          if (e is Map<String, dynamic>) HistorySegment.fromJson(e),
+    ],
+    createdAtMs: json['createdAtMs'] is num
+        ? (json['createdAtMs'] as num).toInt()
+        : 0,
+    durationMs: json['durationMs'] is num
+        ? (json['durationMs'] as num).toInt()
+        : 0,
   );
 }
 
@@ -85,6 +93,7 @@ class HistoryStore extends ChangeNotifier {
 
   final File file;
   List<HistoryEntry> _entries = [];
+  static int _idCounter = 0;
 
   /// Newest first.
   List<HistoryEntry> get entries => List.unmodifiable(_entries);
@@ -95,11 +104,14 @@ class HistoryStore extends ChangeNotifier {
         final decoded = jsonDecode(await file.readAsString());
         if (decoded is List<dynamic>) {
           _entries =
-              decoded
-                  .map((e) => HistoryEntry.fromJson(e as Map<String, dynamic>))
-                  .where((e) => e.id.isNotEmpty)
-                  .toList()
+              [
+                  for (final e in decoded)
+                    if (e is Map<String, dynamic>) HistoryEntry.fromJson(e),
+                ].where((e) => e.id.isNotEmpty).toList()
                 ..sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
+          if (_entries.length > kMaxHistoryEntries) {
+            _entries = _entries.sublist(0, kMaxHistoryEntries);
+          }
         }
       }
     } catch (_) {
@@ -117,7 +129,9 @@ class HistoryStore extends ChangeNotifier {
   }) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final entry = HistoryEntry(
-      id: '$now-${text.hashCode}',
+      // Counter suffix: same-ms adds of identical text must not share
+      // an id (delete would remove both).
+      id: '$now-${text.hashCode}-${_idCounter++}',
       kind: kind,
       title: title,
       text: text,

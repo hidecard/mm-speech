@@ -64,6 +64,7 @@ class BatchQueue extends ChangeNotifier {
 
   void addFiles(Iterable<String> paths) {
     for (final p in paths) {
+      if (p.trim().isEmpty) continue;
       if (!items.any((i) => i.path == p)) items.add(BatchItem(p));
     }
     notifyListeners();
@@ -139,9 +140,18 @@ class BatchQueue extends ChangeNotifier {
             next.stage = 'Done';
           }
         } catch (e) {
-          next.status = BatchStatus.failed;
-          next.error = '$e';
-          next.stage = 'Failed';
+          if (next.cancelRequested) {
+            // Cancel landed while the runner was in flight and the
+            // runner then threw (e.g. its process was killed): that
+            // is a cancellation, not a failure to retry.
+            next.status = BatchStatus.cancelled;
+            next.stage = 'Cancelled';
+            next.error = null;
+          } else {
+            next.status = BatchStatus.failed;
+            next.error = '$e';
+            next.stage = 'Failed';
+          }
         }
         notifyListeners();
       }

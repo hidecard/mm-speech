@@ -96,8 +96,18 @@ String applyDictionaryCorrections(
   var result = text;
   for (final heard in keys) {
     final correct = corrections[heard]!;
+    final needle = heard.trim();
+    // Latin heard-forms match whole words only: correcting "cat"
+    // must not mangle "category". Myanmar has no word spaces, so
+    // Myanmar forms keep substring matching.
+    final isLatin = RegExp(r'^[A-Za-z0-9 ]+$').hasMatch(needle);
     result = result.replaceAll(
-      RegExp(RegExp.escape(heard.trim()), caseSensitive: false),
+      RegExp(
+        isLatin
+            ? '(?<![A-Za-z0-9])${RegExp.escape(needle)}(?![A-Za-z0-9])'
+            : RegExp.escape(needle),
+        caseSensitive: false,
+      ),
       correct,
     );
   }

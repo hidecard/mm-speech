@@ -84,10 +84,9 @@ class TranslateService {
     for (final group in groups) {
       final source = group.map((i) => segments[i].text.trim()).join(' ');
       final translated = source.isEmpty ? '' : await translate(source);
-      final pieces = redistributeTranslation(
-        translated,
-        [for (final i in group) segments[i].text.trim().length],
-      );
+      final pieces = redistributeTranslation(translated, [
+        for (final i in group) segments[i].text.trim().length,
+      ]);
       for (var k = 0; k < group.length; k++) {
         final seg = segments[group[k]];
         out[group[k]] = HistorySegment(
@@ -131,7 +130,7 @@ List<List<int>> groupSegmentsForTranslation(List<HistorySegment> segments) {
     }
     current.add(i);
     chars += text.length + 1;
-    if (RegExp(r'[.!?]$').hasMatch(text) || text.endsWith('。')) {
+    if (RegExp(r'[.!?。！？။]$').hasMatch(text)) {
       groups.add(current);
       current = [];
       chars = 0;
@@ -144,7 +143,8 @@ List<List<int>> groupSegmentsForTranslation(List<HistorySegment> segments) {
 /// Split a translated sentence back over [weights] (source lengths)
 /// at word boundaries, proportionally. Single segment = whole text.
 List<String> redistributeTranslation(String translated, List<int> weights) {
-  if (weights.length <= 1) return [translated.trim()];
+  if (weights.isEmpty) return const [];
+  if (weights.length == 1) return [translated.trim()];
   final words = translated.trim().split(RegExp(r'\s+'))
     ..removeWhere((w) => w.isEmpty);
   if (words.isEmpty) return List.filled(weights.length, '');
@@ -192,4 +192,3 @@ String translationQualityFlag(String source, String translated) {
   }
   return 'ok';
 }
-

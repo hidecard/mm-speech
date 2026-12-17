@@ -151,19 +151,24 @@ class CustomDictionaryStore extends ChangeNotifier {
     try {
       if (await file.exists()) {
         final raw = await file.readAsString();
-        _replaceAll(parseDictionaryJson(raw));
+        // Salvage per section/entry: one corrupt entry or section in
+        // the on-disk file must not wipe the whole dictionary.
+        // (importJson stays strict — that is user-supplied input.)
+        _replaceAll(_parseSectionTolerant(raw, 'entries'));
         _corrections
           ..clear()
           ..addEntries(
-            parseCorrectionsJson(
+            _parseSectionTolerant(
               raw,
+              'corrections',
             ).map((e) => MapEntry(e.word.toLowerCase(), e)),
           );
         _glossary
           ..clear()
           ..addEntries(
-            parseGlossaryJson(
+            _parseSectionTolerant(
               raw,
+              'glossary',
             ).map((e) => MapEntry(e.word.toLowerCase(), e)),
           );
       }
@@ -173,6 +178,46 @@ class CustomDictionaryStore extends ChangeNotifier {
       _glossary.clear();
     }
     notifyListeners();
+  }
+
+  /// Valid entries of one section of the stored file; invalid entries
+  /// and a wrong-typed/missing section read as absent. Also accepts
+  /// the legacy bare-list / plain-map shapes for 'entries'.
+  static List<CustomDictionaryEntry> _parseSectionTolerant(
+    String json,
+    String section,
+  ) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(json);
+    } catch (_) {
+      return const [];
+    }
+    final List<dynamic> rawEntries;
+    if (decoded is Map<String, dynamic> && decoded[section] is List) {
+      rawEntries = decoded[section] as List;
+    } else if (section == 'entries' && decoded is List) {
+      rawEntries = decoded;
+    } else if (section == 'entries' && decoded is Map<String, dynamic>) {
+      rawEntries = [
+        for (final e in decoded.entries) {'word': e.key, 'reading': e.value},
+      ];
+    } else {
+      return const [];
+    }
+    final entries = <CustomDictionaryEntry>[];
+    for (final raw in rawEntries) {
+      if (entries.length >= 10000) break;
+      if (raw is! Map<String, dynamic>) continue;
+      final word = raw['word'];
+      final reading = raw['reading'];
+      if (word is! String || reading is! String) continue;
+      if (word.trim().isEmpty || reading.trim().isEmpty) continue;
+      entries.add(
+        CustomDictionaryEntry(word: word.trim(), reading: reading.trim()),
+      );
+    }
+    return entries;
   }
 
   /// Add a new entry or replace the reading of an existing word

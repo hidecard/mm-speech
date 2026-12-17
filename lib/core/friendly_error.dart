@@ -8,6 +8,11 @@ String friendlyError(Object e) {
   // Strip absolute unix/windows paths.
   s = s.replaceAll(RegExp(r'(/[^\s:]+)+'), '[file]');
   s = s.replaceAll(RegExp(r'[A-Za-z]:\\[^\s:]+'), '[file]');
-  if (s.length > 300) s = '${s.substring(0, 300)}…';
+  if (s.length > 300) {
+    var cut = 300;
+    final unit = s.codeUnitAt(cut - 1);
+    if (unit >= 0xD800 && unit <= 0xDBFF) cut--; // keep surrogate pairs
+    s = '${s.substring(0, cut)}…';
+  }
   return s.trim().isEmpty ? 'Something went wrong. Please try again.' : s;
 }

@@ -18,9 +18,11 @@ class TtsSegmentData {
     'durationMs': durationMs,
   };
   factory TtsSegmentData.fromJson(Map<String, dynamic> j) => TtsSegmentData(
-    text: j['text'] as String? ?? '',
-    wavPath: j['wavPath'] as String?,
-    durationMs: (j['durationMs'] as num?)?.toInt() ?? 0,
+    text: j['text'] is String ? j['text'] as String : '',
+    wavPath: j['wavPath'] is String ? j['wavPath'] as String : null,
+    durationMs: j['durationMs'] is num
+        ? (j['durationMs'] as num).toInt().clamp(0, 86400000)
+        : 0,
   );
 }
 
@@ -55,22 +57,37 @@ class TtsProject {
     'segments': segments.map((s) => s.toJson()).toList(),
     'updatedAtMs': updatedAtMs,
   };
-  factory TtsProject.fromJson(Map<String, dynamic> j) => TtsProject(
-    id: j['id'] as String? ?? '',
-    title: j['title'] as String? ?? 'Untitled',
-    text: j['text'] as String? ?? '',
-    voiceId: j['voiceId'] as String? ?? '',
-    speed: (j['speed'] as num?)?.toDouble() ?? 1,
-    volume: (j['volume'] as num?)?.toDouble() ?? 1,
-    pauseMs: (j['pauseMs'] as num?)?.toInt() ?? 200,
-    pitchSemitones: (j['pitchSemitones'] as num?)?.toDouble() ?? 0,
-    mode: j['mode'] as String? ?? 'auto',
-    segments: [
-      for (final s in (j['segments'] as List? ?? []))
-        if (s is Map<String, dynamic>) TtsSegmentData.fromJson(s),
-    ],
-    updatedAtMs: (j['updatedAtMs'] as num?)?.toInt() ?? 0,
-  );
+  // Tolerant + clamped: corrupt/hand-edited project JSON must neither
+  // wipe every project nor feed absurd DSP values (a huge pauseMs
+  // would allocate gigabytes of silence in concatenateSegments).
+  factory TtsProject.fromJson(Map<String, dynamic> j) {
+    double numOr(Object? v, double fallback, double lo, double hi) =>
+        v is num && v.toDouble().isFinite
+        ? v.toDouble().clamp(lo, hi)
+        : fallback;
+    String strOr(Object? v, String fallback) => v is String ? v : fallback;
+    return TtsProject(
+      id: strOr(j['id'], ''),
+      title: strOr(j['title'], 'Untitled'),
+      text: strOr(j['text'], ''),
+      voiceId: strOr(j['voiceId'], ''),
+      speed: numOr(j['speed'], 1, 0.5, 2.0),
+      volume: numOr(j['volume'], 1, 0, 1.5),
+      pauseMs: j['pauseMs'] is num
+          ? (j['pauseMs'] as num).toInt().clamp(0, 10000)
+          : 200,
+      pitchSemitones: numOr(j['pitchSemitones'], 0, -24, 24),
+      mode: strOr(j['mode'], 'auto'),
+      segments: [
+        if (j['segments'] is List)
+          for (final s in j['segments'] as List)
+            if (s is Map<String, dynamic>) TtsSegmentData.fromJson(s),
+      ],
+      updatedAtMs: j['updatedAtMs'] is num
+          ? (j['updatedAtMs'] as num).toInt()
+          : 0,
+    );
+  }
 }
 
 class TtsProjectStore extends ChangeNotifier {
@@ -113,6 +130,7 @@ class TtsProjectStore extends ChangeNotifier {
   Future<void> delete(String id) async {
     await load();
     _projects = _projects.where((e) => e.id != id).toList();
+    await file.parent.create(recursive: true);
     await file.writeAsString(
       jsonEncode(_projects.map((e) => e.toJson()).toList()),
       flush: true,
@@ -140,9 +158,15 @@ class VoicePrefsStore extends ChangeNotifier {
         final raw = jsonDecode(await file.readAsString());
         if (raw is Map<String, dynamic>) {
           _favorites = {
-            for (final e in (raw['favorites'] as List? ?? [])) '$e',
+            if (raw['favorites'] is List)
+              for (final e in raw['favorites'] as List)
+                if (e is String && e.isNotEmpty) e,
           };
-          _recent = [for (final e in (raw['recent'] as List? ?? [])) '$e'];
+          _recent = [
+            if (raw['recent'] is List)
+              for (final e in raw['recent'] as List)
+                if (e is String && e.isNotEmpty) e,
+          ].take(4).toList();
         }
       }
     } catch (_) {}

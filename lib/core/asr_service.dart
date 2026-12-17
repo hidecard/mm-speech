@@ -50,6 +50,14 @@ const List<(String, String)> transcribeLanguages = [
 /// speed/RAM are not measured in Mm Speech yet (v0.11.0). Neither
 /// size is used for Burmese.
 enum WhisperModel {
+  tiny(
+    encoderId: 'whisper-tiny-encoder',
+    decoderId: 'whisper-tiny-decoder',
+    label: 'Tiny · fast',
+    note:
+        '41.9 MB total (40.8 MB new if vocab is installed) · '
+        'fastest, lower accuracy than base; not measured yet',
+  ),
   base(
     encoderId: 'whisper-base-encoder',
     decoderId: 'whisper-base-decoder',
@@ -81,8 +89,11 @@ enum WhisperModel {
   /// Pack ids this size needs, including the shared vocabulary.
   List<String> get packIds => [encoderId, decoderId, 'whisper-vocab'];
 
-  static WhisperModel fromName(String? name) =>
-      name == 'small' ? WhisperModel.small : WhisperModel.base;
+  static WhisperModel fromName(String? name) => switch (name) {
+    'tiny' => WhisperModel.tiny,
+    'small' => WhisperModel.small,
+    _ => WhisperModel.base,
+  };
 }
 
 class AsrService {
@@ -182,7 +193,7 @@ class AsrService {
   ];
 
   /// Total size of this size's packs including the shared vocab
-  /// (base 77,931,213 B; small 250,113,589 B).
+  /// (tiny 41,880,815 B; base 77,931,213 B; small 250,113,589 B).
   int whisperTotalSizeBytesFor(WhisperModel model) =>
       whisperPacksFor(model).fold(0, (sum, p) => sum + p.sizeBytes);
 
@@ -366,6 +377,28 @@ class AsrService {
     void Function(double? progress)? onProgress,
     BurnInCancel? cancel,
   }) async {
+    // Validate before spawning anything: ffmpeg runs with -y, so
+    // output == input would destroy the source video, and a missing
+    // ffmpeg/input must be an honest StateError, not a raw
+    // ProcessException from Process.start.
+    if (ffmpeg.isEmpty || !File(ffmpeg).existsSync()) {
+      throw StateError(
+        'FFmpeg not found on this device — subtitle burn-in needs '
+        'the bundled/system FFmpeg.',
+      );
+    }
+    if (!File(inputVideo).existsSync()) {
+      throw StateError('Input video not found: $inputVideo');
+    }
+    if (!File(srtPath).existsSync()) {
+      throw StateError('Subtitle file not found: $srtPath');
+    }
+    if (File(outputVideo).absolute.path == File(inputVideo).absolute.path) {
+      throw StateError(
+        'Output video must differ from the input video '
+        '(export would overwrite the source).',
+      );
+    }
     String fontsDir;
     try {
       fontsDir = await subtitleFontsDir();
@@ -400,12 +433,19 @@ class AsrService {
         '+faststart',
         File(outputVideo).absolute.path,
       ];
-      final process = await Process.start(
-        ffmpeg,
-        args,
-        workingDirectory: srtFile.parent.path,
-      );
+      final Process process;
+      try {
+        process = await Process.start(
+          ffmpeg,
+          args,
+          workingDirectory: srtFile.parent.path,
+        );
+      } on ProcessException catch (e) {
+        throw StateError('Cannot run FFmpeg ($ffmpeg): ${e.message}');
+      }
       cancel?._attach(process);
+      // Drain stdout so a chatty ffmpeg cannot deadlock on a full pipe.
+      process.stdout.listen((_) {}, onError: (_) {});
       final tail = <String>[];
       final sub = process.stderr
           .transform(utf8.decoder)

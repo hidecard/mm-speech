@@ -32,7 +32,7 @@ import 'package:path_provider/path_provider.dart';
 /// Version of this build. Keep in sync with `version:` in pubspec.yaml
 /// (package_info_plus is not a dependency, so this constant is the
 /// source the update check compares against).
-const String kCurrentVersion = '1.0.0';
+const String kCurrentVersion = '1.0.1';
 
 const String kLatestReleaseApiUrl =
     'https://api.github.com/repos/hidecard/mm-speech/releases/latest';
@@ -185,9 +185,11 @@ class ReleaseAsset {
   final int size;
 
   factory ReleaseAsset.fromJson(Map<String, dynamic> json) => ReleaseAsset(
-    name: json['name'] as String? ?? '',
-    downloadUrl: json['browser_download_url'] as String? ?? '',
-    size: (json['size'] as num?)?.toInt() ?? 0,
+    name: json['name'] is String ? json['name'] as String : '',
+    downloadUrl: json['browser_download_url'] is String
+        ? json['browser_download_url'] as String
+        : '',
+    size: json['size'] is num ? (json['size'] as num).toInt() : 0,
   );
 }
 
@@ -213,11 +215,12 @@ class ReleaseInfo {
 
   factory ReleaseInfo.fromJson(Map<String, dynamic> json) {
     final rawAssets = json['assets'];
+    String strOr(Object? v, String fallback) => v is String ? v : fallback;
     return ReleaseInfo(
-      tagName: json['tag_name'] as String? ?? '',
-      name: json['name'] as String? ?? '',
-      notes: json['body'] as String? ?? '',
-      htmlUrl: json['html_url'] as String? ?? kReleasesPageUrl,
+      tagName: strOr(json['tag_name'], ''),
+      name: strOr(json['name'], ''),
+      notes: strOr(json['body'], ''),
+      htmlUrl: strOr(json['html_url'], kReleasesPageUrl),
       assets: [
         if (rawAssets is List)
           for (final asset in rawAssets)
@@ -269,8 +272,12 @@ ReleaseAsset? selectAsset(List<ReleaseAsset> assets, UpdatePlatform platform) {
 /// release page.
 String truncateNotes(String notes, {int maxChars = 600}) {
   final text = notes.trim();
+  if (maxChars < 1) return text.isEmpty ? '' : '…';
   if (text.length <= maxChars) return text;
-  return '${text.substring(0, maxChars).trimRight()}…';
+  var cut = maxChars;
+  final unit = text.codeUnitAt(cut - 1);
+  if (unit >= 0xD800 && unit <= 0xDBFF) cut--; // keep surrogate pairs
+  return '${text.substring(0, cut).trimRight()}…';
 }
 
 /// Fetches a URL body as text. Injectable so tests never touch the
@@ -396,8 +403,29 @@ class UpdateService {
     Directory destDir, {
     void Function(double? fraction)? onProgress,
   }) async {
+    // The asset name/URL come from a network JSON document: a name
+    // like "../evil.apk" must never write outside destDir, and the
+    // download must stay on GitHub over https.
+    final safeName = asset.name.split(RegExp(r'[/\\]')).last;
+    if (safeName.isEmpty ||
+        safeName == '.' ||
+        safeName == '..' ||
+        safeName != asset.name) {
+      throw ArgumentError.value(asset.name, 'asset.name', 'unsafe file name');
+    }
+    final uri = Uri.tryParse(asset.downloadUrl);
+    final host = uri?.host.toLowerCase() ?? '';
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        !(host == 'github.com' || host.endsWith('.githubusercontent.com'))) {
+      throw ArgumentError.value(
+        asset.downloadUrl,
+        'asset.downloadUrl',
+        'not a GitHub https URL',
+      );
+    }
     await destDir.create(recursive: true);
-    final target = File('${destDir.path}/${asset.name}');
+    final target = File('${destDir.path}/$safeName');
     final partial = File('${target.path}.part');
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 15);
@@ -419,10 +447,14 @@ class UpdateService {
           ? response.contentLength
           : asset.size;
       var received = 0;
+      // Hard cap even when the size is unknown, so a broken/hostile
+      // response cannot fill the disk.
+      const maxBytes = 512 * 1024 * 1024;
       final sink = partial.openWrite();
       try {
         await for (final chunk in response) {
-          if (total > 0 && received + chunk.length > total) {
+          if (received + chunk.length > maxBytes ||
+              (total > 0 && received + chunk.length > total)) {
             throw HttpException('Update download exceeded expected size');
           }
           sink.add(chunk);

@@ -128,9 +128,24 @@ String _assTime(int ms) {
 List<HistorySegment> sortedSegments(List<HistorySegment> segments) =>
     [...segments]..sort((a, b) => a.startMs.compareTo(b.startMs));
 
+/// Usable cues only (non-empty text), times normalized so a cue
+/// never ends at/before it starts — same rules as the Rust SRT
+/// writer, so Dart and Rust exports agree on corrupt segments.
+List<HistorySegment> _usableCues(List<HistorySegment> segments) => [
+  for (final s in sortedSegments(segments))
+    if (s.text.trim().isNotEmpty)
+      HistorySegment(
+        startMs: s.startMs < 0 ? 0 : s.startMs,
+        endMs: s.endMs > (s.startMs < 0 ? 0 : s.startMs)
+            ? s.endMs
+            : (s.startMs < 0 ? 0 : s.startMs) + 1,
+        text: s.text,
+      ),
+];
+
 String makeSrtText(List<HistorySegment> segments) {
   final buf = StringBuffer();
-  final list = sortedSegments(segments);
+  final list = _usableCues(segments);
   for (var i = 0; i < list.length; i++) {
     buf.writeln(i + 1);
     buf.writeln('${_srtTime(list[i].startMs)} --> ${_srtTime(list[i].endMs)}');
@@ -142,7 +157,7 @@ String makeSrtText(List<HistorySegment> segments) {
 
 String makeVttText(List<HistorySegment> segments) {
   final buf = StringBuffer('WEBVTT\n\n');
-  for (final s in sortedSegments(segments)) {
+  for (final s in _usableCues(segments)) {
     buf.writeln('${_vttTime(s.startMs)} --> ${_vttTime(s.endMs)}');
     buf.writeln(s.text.trim());
     buf.writeln();
@@ -185,7 +200,7 @@ String makeAssText(List<HistorySegment> segments, SubtitleStyle style) {
       'Format: Layer, Start, End, Style, Name, MarginL, MarginR, '
       'MarginV, Effect, Text',
     );
-  for (final s in sortedSegments(segments)) {
+  for (final s in _usableCues(segments)) {
     final text = s.text.trim().replaceAll('\n', r'\N');
     buf.writeln(
       'Dialogue: 0,${_assTime(s.startMs)},${_assTime(s.endMs)},'
@@ -261,14 +276,24 @@ int? parseTimeMs(String input) {
   final text = input.trim();
   if (text.isEmpty) return null;
   final parts = text.split(':');
+  if (parts.length > 3) return null;
   try {
-    if (parts.length == 1) {
-      return (double.parse(parts[0]) * 1000).round();
+    final values = [
+      for (final part in parts) double.parse(part.replaceAll(',', '.')),
+    ];
+    // Reject negative, non-finite and out-of-range components
+    // ("1:90" is a typo, not 150 s) and absurd totals (> 24 h).
+    for (var i = 0; i < values.length; i++) {
+      final v = values[i];
+      if (!v.isFinite || v < 0) return null;
+      if (i > 0 && v >= 60) return null;
+      if (i < values.length - 1 && v != v.roundToDouble()) return null;
     }
     var total = 0.0;
-    for (final part in parts) {
-      total = total * 60 + double.parse(part.replaceAll(',', '.'));
+    for (final v in values) {
+      total = total * 60 + v;
     }
+    if (total > 24 * 3600) return null;
     return (total * 1000).round();
   } catch (_) {
     return null;
