@@ -289,7 +289,7 @@ meson_build "FreeType $FREETYPE_VERSION" "$SRC/freetype" \
 meson_build "HarfBuzz $HARFBUZZ_VERSION" "$SRC/harfbuzz" \
   -Dglib=disabled -Dgobject=disabled -Dcairo=disabled \
   -Dicu=disabled -Dfreetype=disabled -Dgraphite=disabled \
-  -Dtests=disabled -Ddocs=disabled -Dsubset=disabled
+  -Dtests=disabled -Ddocs=disabled
 
 # HarfBuzz's .pc advertises `-lstdc++` in Libs.private, which on
 # Android is the minimal system stub, not the libc++ HarfBuzz was
