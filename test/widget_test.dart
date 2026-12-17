@@ -10,14 +10,27 @@ import 'package:mm_speech/core/translate_service.dart';
 import 'package:mm_speech/core/tts_service.dart';
 import 'package:mm_speech/main.dart';
 
-MmSpeechApp testApp(ModelManager manager, Directory tmp) {
+MmSpeechApp testApp(
+  ModelManager manager,
+  Directory tmp, {
+  HistoryStore? historyStore,
+}) {
   return MmSpeechApp(
     modelManager: manager,
     asrService: AsrService(modelManager: manager, appDir: tmp),
     ttsService: TtsService(modelManager: manager, workDir: tmp),
     translateService: TranslateService(modelManager: manager),
-    historyStore: HistoryStore(file: File('${tmp.path}/history.json')),
+    historyStore:
+        historyStore ?? HistoryStore(file: File('${tmp.path}/history.json')),
   );
+}
+
+/// Tall phone surface so the whole dashboard (workspaces, recent
+/// projects, model status) is built without scrolling.
+void tallPhone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(390, 1900);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
 }
 
 void main() {
@@ -31,17 +44,55 @@ void main() {
     if (await tmp.exists()) await tmp.delete(recursive: true);
   });
 
-  testWidgets('home shows four tools and models entry', (tester) async {
+  testWidgets('dashboard shows five workspaces, recent and model status', (
+    tester,
+  ) async {
+    tallPhone(tester);
     final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
     await tester.pumpWidget(testApp(manager, tmp));
     await tester.pump();
 
     expect(find.text('Mm Speech'), findsOneWidget);
-    for (final title in ['Dictate', 'Transcribe', 'Speak', 'Convert']) {
-      expect(find.text(title), findsOneWidget);
+    expect(find.text('Myanmar Speech & Voice Studio'), findsOneWidget);
+    expect(find.text('WORKSPACES'), findsOneWidget);
+    for (final title in [
+      'Dictate',
+      'Transcribe',
+      'Speak',
+      'Translation',
+      'Convert',
+    ]) {
+      expect(find.text(title), findsOneWidget, reason: title);
     }
-    expect(find.text('Ready · အသင့်ဖြစ်'), findsNWidgets(4));
-    expect(find.text('Models'), findsWidgets);
+    // Fuller workspace names and the honest Translation routing.
+    expect(find.textContaining('Transcribe & Subtitle'), findsOneWidget);
+    expect(find.textContaining('Text to Speech'), findsOneWidget);
+    expect(
+      find.textContaining('Other language → Myanmar in Transcribe'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Zawgyi/Unicode Convert'), findsOneWidget);
+
+    // No saved history in the test: honest empty state, no fake rows.
+    expect(find.text('RECENT PROJECTS'), findsOneWidget);
+    expect(find.text('No projects yet'), findsOneWidget);
+
+    // Nothing installed: every group reports its real pack count
+    // (freecoco 2, whisper 3, small100 3, nara 4).
+    expect(find.text('MODEL STATUS'), findsOneWidget);
+    for (final label in [
+      'ASR models',
+      'Whisper models',
+      'Translation models',
+      'TTS voices',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.text('Not downloaded (0/2)'), findsOneWidget);
+    expect(find.text('Not downloaded (0/3)'), findsNWidgets(2));
+    expect(find.text('Not downloaded (0/4)'), findsOneWidget);
+    expect(find.text('Ready'), findsNothing);
+    expect(find.text('Models'), findsOneWidget);
 
     // Dictate is real in M2 but the model is not installed in the
     // test: honest gate, no fake transcript anywhere.
@@ -49,6 +100,103 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('model not installed'), findsOneWidget);
     expect(find.textContaining('never shows fake transcripts'), findsOneWidget);
+  });
+
+  testWidgets('recent projects show newest five and open history', (
+    tester,
+  ) async {
+    tallPhone(tester);
+    final store = HistoryStore(file: File('${tmp.path}/history.json'));
+    await tester.runAsync(() async {
+      for (var i = 1; i <= 6; i++) {
+        await store.add(
+          kind: i.isOdd ? 'dictate' : 'transcribe',
+          title: 'Project $i',
+          text: 'text $i',
+          segments: const [],
+          durationMs: 1000,
+        );
+      }
+    });
+    final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
+    await tester.pumpWidget(testApp(manager, tmp, historyStore: store));
+    await tester.pump();
+
+    expect(find.text('No projects yet'), findsNothing);
+    // Newest first, capped at five; the oldest is behind history.
+    for (var i = 2; i <= 6; i++) {
+      expect(find.text('Project $i'), findsOneWidget, reason: 'Project $i');
+    }
+    expect(find.text('Project 1'), findsNothing);
+    expect(find.text('View all history'), findsOneWidget);
+
+    await tester.tap(find.text('Project 6'));
+    await tester.pumpAndSettle();
+    expect(find.text('History · မှတ်တမ်း'), findsOneWidget);
+  });
+
+  testWidgets('model status ready rules: all packs, any TTS voice', (
+    tester,
+  ) async {
+    tallPhone(tester);
+    // Tiny packs whose bytes are "abc" (known SHA-256), written to
+    // disk so refresh() sees them installed at the exact size.
+    const abcSha =
+        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+    ModelPack pack(String id) => ModelPack(
+      id: id,
+      name: id,
+      purpose: 'test',
+      sizeBytes: 3,
+      sha256: abcSha,
+      license: 'test',
+      attribution: 'test',
+      downloadUrl: '',
+    );
+    final catalog = [
+      pack('freecoco-a'),
+      pack('freecoco-b'),
+      pack('whisper-a'),
+      pack('small100-a'),
+      pack('nara-a'),
+      pack('nara-b'),
+    ];
+    final manager = ModelManager(rootDir: tmp, catalog: catalog);
+    await tester.runAsync(() async {
+      for (final id in [
+        'freecoco-a',
+        'freecoco-b',
+        'small100-a',
+        'nara-a', // one of two voices: TTS still ready
+      ]) {
+        await File('${tmp.path}/$id.pack').writeAsString('abc');
+      }
+      await manager.refresh();
+    });
+    await tester.pumpWidget(testApp(manager, tmp));
+    await tester.pump();
+
+    // ASR (2/2), Translation (1/1) and TTS (any voice) are Ready;
+    // Whisper (0/1) is not.
+    expect(find.text('Ready'), findsNWidgets(3));
+    expect(find.text('Not downloaded (0/1)'), findsOneWidget);
+
+    // Tapping a status row opens the Models screen.
+    await tester.tap(find.text('ASR models'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('freecoco-a'), findsWidgets);
+  });
+
+  testWidgets('translation card opens the transcribe flow', (tester) async {
+    tallPhone(tester);
+    final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
+    await tester.pumpWidget(testApp(manager, tmp));
+    await tester.pump();
+    await tester.tap(find.text('Translation'));
+    await tester.pumpAndSettle();
+    // Same screen as Transcribe, with its language picker.
+    expect(find.text('Myanmar · မြန်မာ'), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
   });
 
   testWidgets('speak shows voice picker and honest not-installed gate', (

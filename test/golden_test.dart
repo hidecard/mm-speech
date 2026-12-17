@@ -50,6 +50,14 @@ void main() {
     await tester.pumpWidget(testApp(manager, tmp));
     await tester.pump();
     if (tapText != null) {
+      // Dashboard cards below the fold (e.g. Convert on a phone) must
+      // be scrolled into view before tapping.
+      await tester.scrollUntilVisible(
+        find.text(tapText),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text(tapText));
       await tester.pumpAndSettle();
     }
@@ -70,6 +78,17 @@ void main() {
   });
   testWidgets('golden desktop dark', skip: !hasGoldens, (t) async {
     await shot(t, 'desktop_dark', const Size(1280, 800), Brightness.dark);
+  });
+  // Dashboard responsive proof: 360 phone / 768 tablet / 1280 desktop
+  // (above), light and dark, no overflow. Grid is 2 / 3 / 5 columns.
+  testWidgets('golden dashboard phone360 light', skip: !hasGoldens, (t) async {
+    await shot(t, 'phone360_light', const Size(360, 800), Brightness.light);
+  });
+  testWidgets('golden dashboard tablet light', skip: !hasGoldens, (t) async {
+    await shot(t, 'tablet_light', const Size(768, 1024), Brightness.light);
+  });
+  testWidgets('golden dashboard tablet dark', skip: !hasGoldens, (t) async {
+    await shot(t, 'tablet_dark', const Size(768, 1024), Brightness.dark);
   });
   // M2 screens in their model-not-installed gate state (the state a
   // fresh install sees); layout must not overlap at any width/theme.
