@@ -48,7 +48,8 @@
 # FFmpeg config, GPL/nonfree somehow got enabled, the ELF is not
 # AArch64, or any DT_NEEDED entry is not an Android system library.
 # It cannot run the arm64 binary on an x86_64 runner, so filter
-# presence is asserted from ffbuild/config*.h, not `ffmpeg -filters`.
+# presence is asserted from config.h/config_components.h at the
+# build root, not `ffmpeg -filters`.
 
 set -euo pipefail
 
@@ -435,15 +436,46 @@ log "building FFmpeg $FFMPEG_VERSION (LGPL, libass, minimal)"
 
 # Assert the config really contains what the app needs and nothing
 # copyleft beyond LGPL. The arm64 binary cannot run here, so
-# ffbuild/config*.h is the evidence (plus the configure log above).
+# config.h/config_components.h is the evidence (plus configure log).
 log "verifying FFmpeg config (subtitles/libass/mpeg4/aac, no GPL)"
+# NOTE: FFmpeg writes config.h / config_components.h at the BUILD ROOT
+# ($SRC/ffmpeg/config.h), not under ffbuild/ -- only config.mak and
+# config.log live in ffbuild/. Grepping ffbuild/config.h silently
+# matches nothing (grep -s hides the missing-file error), which made
+# every check fail even with libass='yes' in configure.
+CONFIG_HEADERS=(
+  "$SRC/ffmpeg/config.h"
+  "$SRC/ffmpeg/config_components.h"
+  "$SRC/ffmpeg/ffbuild/config.h"
+  "$SRC/ffmpeg/ffbuild/config_components.h"
+)
 config_grep() {
-  if ! grep -Rhs "^#define $1 $2\$" "$SRC/ffmpeg/ffbuild/config.h" \
-    "$SRC/ffmpeg/ffbuild/config_components.h" | grep -q .; then
+  local name="$1" want="$2" f found=0
+  for f in "${CONFIG_HEADERS[@]}"; do
+    [ -f "$f" ] || continue
+    if grep -Eq "^[[:space:]]*#define[[:space:]]+${name}[[:space:]]+${want}([[:space:]]|$)" "$f"; then
+      found=1
+      break
+    fi
+  done
+  if [ "$found" -ne 1 ]; then
+    echo "== actual ${name} lines in config headers ==" >&2
+    for f in "${CONFIG_HEADERS[@]}"; do
+      if [ -f "$f" ]; then
+        echo "-- $f" >&2
+        grep -in "${name}" "$f" >&2 || echo "   (no ${name} line)" >&2
+      else
+        echo "-- $f (missing)" >&2
+      fi
+    done
+    echo "== libass lines in config headers ==" >&2
+    for f in "${CONFIG_HEADERS[@]}"; do
+      [ -f "$f" ] && grep -in 'libass' "$f" >&2 || true
+    done
     echo "== libass section of ffbuild/config.log ==" >&2
     grep -n -i -A 30 -B 5 'libass' "$SRC/ffmpeg/ffbuild/config.log" >&2 \
       || tail -100 "$SRC/ffmpeg/ffbuild/config.log" >&2 || true
-    die "FFmpeg config: expected '#define $1 $2'"
+    die "FFmpeg config: expected '#define $name $want'"
   fi
 }
 config_grep CONFIG_LIBASS 1
