@@ -140,11 +140,16 @@ class BatchQueue extends ChangeNotifier {
 }
 
 /// Real runner: WAV direct, other formats extract via FFmpeg first.
-BatchRunner asrBatchRunner(AsrService asr, String language) {
+/// [whisperModel] selects the Whisper size for other languages.
+BatchRunner asrBatchRunner(
+  AsrService asr,
+  String language, {
+  WhisperModel whisperModel = WhisperModel.base,
+}) {
   return (item, stage) async {
     Future<AsrResult> engine(String wav) => language == 'my'
         ? asr.transcribeWavFile(wav)
-        : asr.transcribeWhisperWavFile(wav, language);
+        : asr.transcribeWhisperWavFile(wav, language, model: whisperModel);
     if (isWavPath(item.path)) {
       stage('Transcribing…');
       return engine(item.path);

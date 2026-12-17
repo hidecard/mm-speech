@@ -1,11 +1,28 @@
-/// Model pack catalog types. The Rust core is the source of truth
-/// (`model_catalog_json`); [fallbackCatalog] mirrors it for when the
-/// native library cannot load, so the Models screen stays honest either
-/// way. URLs are final (models-v1 release assets) but a pack is only
-/// installable once the upload is verified live — see [modelsHosted].
+/// Model pack catalog types. The Rust core is the source of truth for
+/// the bundled catalog (`model_catalog_json`); [fallbackCatalog]
+/// mirrors it for when the native library cannot load. Since v0.11.0
+/// a validated remote catalog (`models/catalog.json`, see
+/// remote_catalog.dart and docs/MODEL-UPDATES.md) may merge over the
+/// bundled one; the bundled catalog is always the offline floor.
 library;
 
 import 'dart:convert';
+
+/// Engines this app build knows how to run. A remote pack naming any
+/// other engine is shown as "needs a newer app version" and is never
+/// installable here (docs/MODEL-UPDATES.md section 5).
+const Set<String> kKnownModelEngines = {
+  'freecoco',
+  'nara',
+  'whisper',
+  'small100',
+};
+
+/// Catalog version of the bundled catalog. The published
+/// `models/catalog.json` starts at 2 because it already includes the
+/// Whisper-small packs; every later publish bumps it, and the client
+/// rejects a remote catalog older than the last one it accepted.
+const int kBundledCatalogVersion = 2;
 
 class ModelPack {
   const ModelPack({
@@ -18,6 +35,10 @@ class ModelPack {
     required this.attribution,
     required this.downloadUrl,
     this.installableOverride,
+    this.version = 1,
+    this.versionLabelOverride,
+    this.engine = '',
+    this.minAppVersion = '',
   });
 
   final String id;
@@ -34,21 +55,80 @@ class ModelPack {
   /// Installable flag from the Rust catalog JSON, when present.
   final bool? installableOverride;
 
+  /// Per-pack version, bumped only when the pack's bytes change.
+  /// Never publish different bytes under the same id + version.
+  final int version;
+
+  /// Human version label from the catalog (`versionLabel` in JSON).
+  /// When null, [versionLabel] derives one from the id family.
+  final String? versionLabelOverride;
+
+  /// App feature that can run this pack (`freecoco`, `nara`,
+  /// `whisper`, `small100`, ...). Empty for legacy/test packs, where
+  /// [effectiveEngine] derives it from the id family.
+  final String engine;
+
+  /// Minimum app version that can run this pack (`0.11.0`), or empty
+  /// for no extra gate beyond [engine].
+  final String minAppVersion;
+
+  /// [engine] when set, else derived from the id family so legacy
+  /// packs (and test fixtures with unknown ids, which derive to
+  /// themselves) keep a stable value.
+  String get effectiveEngine {
+    if (engine.isNotEmpty) return engine;
+    if (id.startsWith('freecoco-')) return 'freecoco';
+    if (id.startsWith('nara-')) return 'nara';
+    if (id.startsWith('whisper-')) return 'whisper';
+    if (id.startsWith('small100-')) return 'small100';
+    return id;
+  }
+
+  /// True when this build knows the pack's engine and meets its
+  /// [minAppVersion]. Unknown engine / newer minimum means the pack
+  /// needs a newer app version and must not be installed here.
+  bool compatibleWith(String appVersion) {
+    if (!kKnownModelEngines.contains(effectiveEngine)) return false;
+    if (minAppVersion.isEmpty) return true;
+    return compareVersionStrings(appVersion, minAppVersion) >= 0;
+  }
+
+  /// Why this pack cannot run on [appVersion], or null when it can.
+  String? incompatibilityReason(String appVersion) {
+    if (!kKnownModelEngines.contains(effectiveEngine)) {
+      return 'Needs a newer app version (unknown engine '
+          '"$effectiveEngine")';
+    }
+    if (minAppVersion.isNotEmpty &&
+        compareVersionStrings(appVersion, minAppVersion) < 0) {
+      return 'Needs Mm Speech $minAppVersion or newer '
+          '(this is $appVersion)';
+    }
+    return null;
+  }
+
   bool get installable =>
       installableOverride ??
       (modelsHosted && downloadUrl.isNotEmpty && sha256.length == 64);
 
-  /// Human version label derived from the pack id family only — the
-  /// catalog carries no separate version field, so nothing here is
-  /// invented: freecoco packs ship in the `models-v1` release, Nara
-  /// packs are Nara Mini v1, Whisper packs are the pinned-revision
-  /// base int8 export, and SMaLL-100 packs are the pinned-revision
-  /// int8 export. Unknown ids say so instead of guessing a version.
+  /// Human version label: the catalog's own label when it carries
+  /// one, else derived from the pack id family. The Whisper families
+  /// are distinguished exactly — small must never read as base, and
+  /// the shared vocab belongs to neither size. Unknown ids say so
+  /// instead of guessing a version.
   String get versionLabel {
+    final override = versionLabelOverride;
+    if (override != null && override.isNotEmpty) return override;
     if (id.startsWith('freecoco-')) return 'models-v1';
     if (id.startsWith('nara-mini-')) return 'Nara Mini v1';
-    if (id.startsWith('whisper-')) {
+    if (id.startsWith('whisper-small-')) {
+      return 'Whisper small int8 · pinned revision';
+    }
+    if (id.startsWith('whisper-base-')) {
       return 'Whisper base int8 · pinned revision';
+    }
+    if (id == 'whisper-vocab') {
+      return 'Whisper vocabulary · shared by base and small';
     }
     if (id.startsWith('small100-')) {
       return 'SMaLL-100 int8 · pinned revision';
@@ -78,7 +158,60 @@ class ModelPack {
     attribution: json['attribution'] as String,
     downloadUrl: json['downloadUrl'] as String? ?? '',
     installableOverride: json['installable'] as bool?,
+    version: (json['version'] as num?)?.toInt() ?? 1,
+    versionLabelOverride: json['versionLabel'] as String?,
+    engine: json['engine'] as String? ?? '',
+    minAppVersion: json['minAppVersion'] as String? ?? '',
   );
+
+  /// Catalog JSON shape shared by the Rust mirror, the remote
+  /// `models/catalog.json`, and tests. `installable` is only written
+  /// when an explicit override exists, so a published catalog never
+  /// freezes a hosting flag.
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'version': version,
+    'versionLabel': versionLabel,
+    'engine': effectiveEngine,
+    'minAppVersion': minAppVersion,
+    'name': name,
+    'purpose': purpose,
+    'sizeBytes': sizeBytes,
+    'sha256': sha256,
+    'license': license,
+    'attribution': attribution,
+    'downloadUrl': downloadUrl,
+    if (installableOverride != null) 'installable': installableOverride,
+  };
+}
+
+/// Compare dotted numeric versions (`0.11.0` vs `0.7`): negative when
+/// [a] is older, 0 when equal, positive when newer. A leading `v` and
+/// `+build` suffix are ignored; unparseable parts count as 0, so a
+/// malformed minimum never silently blocks a pack on its own (remote
+/// validation rejects malformed minima before they reach here).
+int compareVersionStrings(String a, String b) {
+  List<int> parts(String raw) {
+    var text = raw.trim();
+    if (text.startsWith('v') || text.startsWith('V')) {
+      text = text.substring(1);
+    }
+    final plus = text.indexOf('+');
+    if (plus >= 0) text = text.substring(0, plus);
+    final dash = text.indexOf('-');
+    if (dash >= 0) text = text.substring(0, dash);
+    return [for (final part in text.split('.')) int.tryParse(part) ?? 0];
+  }
+
+  final pa = parts(a);
+  final pb = parts(b);
+  final length = pa.length > pb.length ? pa.length : pb.length;
+  for (var i = 0; i < length; i++) {
+    final va = i < pa.length ? pa[i] : 0;
+    final vb = i < pb.length ? pb[i] : 0;
+    if (va != vb) return va.compareTo(vb);
+  }
+  return 0;
 }
 
 List<ModelPack> parseCatalogJson(String json) {
@@ -98,6 +231,8 @@ const bool modelsHosted = true;
 const List<ModelPack> fallbackCatalog = [
   ModelPack(
     id: 'freecoco-asr-fp16',
+    engine: 'freecoco',
+    minAppVersion: '0.2.0',
     name: 'Burmese speech recognition (freecoco, fp16)',
     purpose: 'Dictate + Transcribe/subtitles ASR engine',
     sizeBytes: 39336215,
@@ -111,6 +246,8 @@ const List<ModelPack> fallbackCatalog = [
   ),
   ModelPack(
     id: 'freecoco-vocab',
+    engine: 'freecoco',
+    minAppVersion: '0.2.0',
     name: 'Burmese syllable vocabulary',
     purpose: 'CTC decoding vocabulary for the ASR engine',
     sizeBytes: 60989,
@@ -122,6 +259,8 @@ const List<ModelPack> fallbackCatalog = [
   ),
   ModelPack(
     id: 'nara-mini-shoon',
+    engine: 'nara',
+    minAppVersion: '0.3.0',
     name: 'Burmese AI voice — Shoon (Nara Mini v1)',
     purpose: 'Speak text-to-speech voice',
     sizeBytes: 173121142,
@@ -131,10 +270,12 @@ const List<ModelPack> fallbackCatalog = [
         'Nara Mini v1 by Nara contributors (YeeNyunn/nara-mini-v1), '
         'Apache-2.0; adapted from Kokoro, voices developed using VoxCPM2',
     downloadUrl:
-        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-shoon.nara',
+        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/3bb67349a64aa700c48964687f02c69635d4eeb9/packages/nara-mini-1-shoon.nara',
   ),
   ModelPack(
     id: 'nara-mini-thazin',
+    engine: 'nara',
+    minAppVersion: '0.3.0',
     name: 'Burmese AI voice — Thazin (Nara Mini v1)',
     purpose: 'Speak text-to-speech voice',
     sizeBytes: 173128771,
@@ -144,10 +285,12 @@ const List<ModelPack> fallbackCatalog = [
         'Nara Mini v1 by Nara contributors (YeeNyunn/nara-mini-v1), '
         'Apache-2.0; adapted from Kokoro, voices developed using VoxCPM2',
     downloadUrl:
-        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-thazin.nara',
+        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/3bb67349a64aa700c48964687f02c69635d4eeb9/packages/nara-mini-1-thazin.nara',
   ),
   ModelPack(
     id: 'nara-mini-ko-banyar',
+    engine: 'nara',
+    minAppVersion: '0.3.0',
     name: 'Burmese AI voice — Ko Banyar (Nara Mini v1)',
     purpose: 'Speak text-to-speech voice',
     sizeBytes: 173125747,
@@ -157,10 +300,12 @@ const List<ModelPack> fallbackCatalog = [
         'Nara Mini v1 by Nara contributors (YeeNyunn/nara-mini-v1), '
         'Apache-2.0; adapted from Kokoro, voices developed using VoxCPM2',
     downloadUrl:
-        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-ko-banyar.nara',
+        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/3bb67349a64aa700c48964687f02c69635d4eeb9/packages/nara-mini-1-ko-banyar.nara',
   ),
   ModelPack(
     id: 'nara-mini-htet-myat',
+    engine: 'nara',
+    minAppVersion: '0.3.0',
     name: 'Burmese AI voice — Htet Myat (Nara Mini v1)',
     purpose: 'Speak text-to-speech voice',
     sizeBytes: 173127303,
@@ -170,50 +315,101 @@ const List<ModelPack> fallbackCatalog = [
         'Nara Mini v1 by Nara contributors (YeeNyunn/nara-mini-v1), '
         'Apache-2.0; adapted from Kokoro, voices developed using VoxCPM2',
     downloadUrl:
-        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-htet-myat.nara',
+        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/3bb67349a64aa700c48964687f02c69635d4eeb9/packages/nara-mini-1-htet-myat.nara',
   ),
   // Whisper-base int8 (v0.6.0 other-language Transcribe). Mirror of
   // catalog.rs; pinned HF revision, hashes verified 2026-12-17.
   ModelPack(
     id: 'whisper-base-encoder',
+    engine: 'whisper',
+    minAppVersion: '0.6.0',
     name: 'Other-language speech recognition — Whisper base encoder (int8)',
     purpose: 'Transcribe English/Chinese/Japanese/Korean/Thai audio/video',
     sizeBytes: 23201314,
     sha256: '5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46',
-    license: 'MIT (weights) / Apache-2.0 (ONNX export)',
+    license: 'Apache-2.0 (weights and ONNX export, both cards verified)',
     attribution:
-        'Whisper by OpenAI (MIT), int8 ONNX export by onnx-community (Apache-2.0)',
+        'Whisper by OpenAI (Apache-2.0 model card), int8 ONNX export by onnx-community (Apache-2.0 card)',
     downloadUrl:
         'https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/encoder_model_quantized.onnx',
   ),
   ModelPack(
     id: 'whisper-base-decoder',
+    engine: 'whisper',
+    minAppVersion: '0.6.0',
     name: 'Other-language speech recognition — Whisper base decoder (int8)',
     purpose: 'Transcribe English/Chinese/Japanese/Korean/Thai audio/video',
     sizeBytes: 53693315,
     sha256: 'fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b',
-    license: 'MIT (weights) / Apache-2.0 (ONNX export)',
+    license: 'Apache-2.0 (weights and ONNX export, both cards verified)',
     attribution:
-        'Whisper by OpenAI (MIT), int8 ONNX export by onnx-community (Apache-2.0)',
+        'Whisper by OpenAI (Apache-2.0 model card), int8 ONNX export by onnx-community (Apache-2.0 card)',
     downloadUrl:
         'https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/decoder_model_merged_quantized.onnx',
   ),
   ModelPack(
     id: 'whisper-vocab',
+    engine: 'whisper',
+    minAppVersion: '0.6.0',
     name: 'Whisper multilingual vocabulary',
     purpose: 'Decoding vocabulary for other-language transcription',
     sizeBytes: 1036584,
     sha256: '50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a',
-    license: 'MIT (weights) / Apache-2.0 (ONNX export)',
+    license: 'Apache-2.0 (weights and ONNX export, both cards verified)',
     attribution:
-        'Whisper by OpenAI (MIT), ONNX export by onnx-community (Apache-2.0)',
+        'Whisper by OpenAI (Apache-2.0 model card), ONNX export by onnx-community (Apache-2.0 card)',
     downloadUrl:
         'https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/vocab.json',
+  ),
+  // Whisper-small int8 quality pack (v0.11.0). Mirror of catalog.rs;
+  // pinned HF revision 36050c46d777d46dc4b5f43f6d90574fc38f8732,
+  // sizes/hashes verified 2026-12-17 via HF LFS metadata
+  // (docs/MODEL-UPDATES.md section 1). Shares whisper-vocab
+  // (byte-identical vocab.json). New download 249,077,005 B; with
+  // vocab 250,113,589 B. Phone speed/RAM and the accuracy gain are
+  // NOT measured yet; never marketed for Burmese.
+  ModelPack(
+    id: 'whisper-small-encoder',
+    engine: 'whisper',
+    minAppVersion: '0.11.0',
+    name:
+        'Other-language speech recognition, quality — Whisper small encoder (int8)',
+    purpose:
+        'Transcribe English/Chinese/Japanese/Korean/Thai audio/video, '
+        'higher accuracy than base (expected, not yet measured)',
+    sizeBytes: 92326160,
+    sha256: 'a43a83f3c5361cd591cfa7c36f14b43cf7cb22f47a415cc14a8d557be800fa92',
+    license: 'Apache-2.0 (weights; ONNX export repo states no licence)',
+    attribution:
+        'Whisper by OpenAI (Apache-2.0 model card), int8 ONNX export '
+        'by onnx-community (export repo states no licence of its own)',
+    downloadUrl:
+        'https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/encoder_model_quantized.onnx',
+  ),
+  ModelPack(
+    id: 'whisper-small-decoder',
+    engine: 'whisper',
+    minAppVersion: '0.11.0',
+    name:
+        'Other-language speech recognition, quality — Whisper small decoder (int8)',
+    purpose:
+        'Transcribe English/Chinese/Japanese/Korean/Thai audio/video, '
+        'higher accuracy than base (expected, not yet measured)',
+    sizeBytes: 156750845,
+    sha256: 'ec07c3cbb64172c39791e26ee870a65ac22b458c36722bfe2776b3dbf741e0c9',
+    license: 'Apache-2.0 (weights; ONNX export repo states no licence)',
+    attribution:
+        'Whisper by OpenAI (Apache-2.0 model card), int8 ONNX export '
+        'by onnx-community (export repo states no licence of its own)',
+    downloadUrl:
+        'https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/decoder_model_merged_quantized.onnx',
   ),
   // SMaLL-100 int8 (v0.6.0 translate into Myanmar, MIT). Mirror of
   // catalog.rs; pinned HF revision, hashes verified 2026-12-17.
   ModelPack(
     id: 'small100-encoder',
+    engine: 'small100',
+    minAppVersion: '0.6.0',
     name: 'Translate to Myanmar — SMaLL-100 encoder (int8)',
     purpose: 'Translate other-language transcripts/subtitles into Myanmar',
     sizeBytes: 287317499,
@@ -226,6 +422,8 @@ const List<ModelPack> fallbackCatalog = [
   ),
   ModelPack(
     id: 'small100-decoder',
+    engine: 'small100',
+    minAppVersion: '0.6.0',
     name: 'Translate to Myanmar — SMaLL-100 decoder (int8)',
     purpose: 'Translate other-language transcripts/subtitles into Myanmar',
     sizeBytes: 321741340,
@@ -238,6 +436,8 @@ const List<ModelPack> fallbackCatalog = [
   ),
   ModelPack(
     id: 'small100-tokenizer',
+    engine: 'small100',
+    minAppVersion: '0.6.0',
     name: 'SMaLL-100 tokenizer',
     purpose: 'Tokenization for translation into Myanmar',
     sizeBytes: 5807639,

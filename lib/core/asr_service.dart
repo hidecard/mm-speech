@@ -33,7 +33,7 @@ class AsrResult {
 }
 
 /// Source-language choices for Transcribe. `my` runs freecoco;
-/// the rest run Whisper-base; `auto` lets Whisper detect.
+/// the rest run Whisper (base or small); `auto` lets Whisper detect.
 const List<(String, String)> transcribeLanguages = [
   ('my', 'Myanmar · မြန်မာ'),
   ('en', 'English'),
@@ -43,6 +43,47 @@ const List<(String, String)> transcribeLanguages = [
   ('th', 'ไทย Thai'),
   ('auto', 'Auto-detect · အလိုအလျောက်'),
 ];
+
+/// Whisper size choice for other-language transcription. Both sizes
+/// share the `whisper-vocab` pack; small is a larger download and is
+/// expected to be more accurate, but that gain and its phone
+/// speed/RAM are not measured in Mm Speech yet (v0.11.0). Neither
+/// size is used for Burmese.
+enum WhisperModel {
+  base(
+    encoderId: 'whisper-base-encoder',
+    decoderId: 'whisper-base-decoder',
+    label: 'Base',
+    note: '77.9 MB total · faster, lighter',
+  ),
+  small(
+    encoderId: 'whisper-small-encoder',
+    decoderId: 'whisper-small-decoder',
+    label: 'Small · quality',
+    note:
+        '250.1 MB total (249.1 MB new if vocab is installed) · '
+        'expected higher accuracy, not yet measured; phone '
+        'speed/memory unverified',
+  );
+
+  const WhisperModel({
+    required this.encoderId,
+    required this.decoderId,
+    required this.label,
+    required this.note,
+  });
+
+  final String encoderId;
+  final String decoderId;
+  final String label;
+  final String note;
+
+  /// Pack ids this size needs, including the shared vocabulary.
+  List<String> get packIds => [encoderId, decoderId, 'whisper-vocab'];
+
+  static WhisperModel fromName(String? name) =>
+      name == 'small' ? WhisperModel.small : WhisperModel.base;
+}
 
 class AsrService {
   AsrService({required this.modelManager, required this.appDir});
@@ -126,53 +167,97 @@ class AsrService {
 
   // ---- Whisper other-language packs ----
 
-  List<ModelPack> get whisperPacks => [
-    for (final id in [
-      'whisper-base-encoder',
-      'whisper-base-decoder',
-      'whisper-vocab',
-    ])
+  List<ModelPack> whisperPacksFor(WhisperModel model) => [
+    for (final id in model.packIds)
       modelManager.catalog.firstWhere((p) => p.id == id),
   ];
 
-  bool get whisperInstalled => whisperPacks.every(
-    (p) => modelManager.stateOf(p) == ModelState.installed,
-  );
+  bool whisperInstalledFor(WhisperModel model) => whisperPacksFor(
+    model,
+  ).every((p) => modelManager.stateOf(p) == ModelState.installed);
 
-  List<ModelPack> get whisperMissingPacks => [
-    for (final pack in whisperPacks)
+  List<ModelPack> whisperMissingPacksFor(WhisperModel model) => [
+    for (final pack in whisperPacksFor(model))
       if (modelManager.stateOf(pack) != ModelState.installed) pack,
   ];
 
-  /// Total download size of the Whisper packs (77.9 MB).
-  int get whisperTotalSizeBytes =>
-      whisperPacks.fold(0, (sum, p) => sum + p.sizeBytes);
+  /// Total size of this size's packs including the shared vocab
+  /// (base 77,931,213 B; small 250,113,589 B).
+  int whisperTotalSizeBytesFor(WhisperModel model) =>
+      whisperPacksFor(model).fold(0, (sum, p) => sum + p.sizeBytes);
 
-  String _whisperPath(String id) =>
-      modelManager.fileFor(whisperPacks.firstWhere((p) => p.id == id)).path;
+  /// Bytes still to download for this size (0 when installed; the
+  /// shared vocab counts only when it is not installed yet).
+  int whisperMissingSizeBytesFor(WhisperModel model) =>
+      whisperMissingPacksFor(model).fold(0, (sum, p) => sum + p.sizeBytes);
+
+  // Base-size conveniences kept for existing callers.
+  List<ModelPack> get whisperPacks => whisperPacksFor(WhisperModel.base);
+
+  bool get whisperInstalled => whisperInstalledFor(WhisperModel.base);
+
+  List<ModelPack> get whisperMissingPacks =>
+      whisperMissingPacksFor(WhisperModel.base);
+
+  int get whisperTotalSizeBytes => whisperTotalSizeBytesFor(WhisperModel.base);
+
+  String _whisperPath(WhisperModel model, String id) => modelManager
+      .fileFor(whisperPacksFor(model).firstWhere((p) => p.id == id))
+      .path;
+
+  // ---- Whisper size preference (persisted, shared by screens) ----
+
+  File get _whisperPreferenceFile => File('${appDir.path}/whisper_model.json');
+
+  Future<WhisperModel> loadWhisperModel() async {
+    try {
+      final file = _whisperPreferenceFile;
+      if (!await file.exists()) return WhisperModel.base;
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is Map<String, dynamic>) {
+        return WhisperModel.fromName(decoded['model'] as String?);
+      }
+    } catch (_) {
+      // Corrupt preference reads as the default.
+    }
+    return WhisperModel.base;
+  }
+
+  Future<void> saveWhisperModel(WhisperModel model) async {
+    try {
+      await appDir.create(recursive: true);
+      await _whisperPreferenceFile.writeAsString(
+        jsonEncode({'model': model.name}),
+        flush: true,
+      );
+    } catch (_) {
+      // Best effort: the in-screen choice still applies.
+    }
+  }
 
   /// Transcribe a WAV file in another language (`language`:
-  /// en/zh/ja/ko/th/auto) with Whisper-base int8.
+  /// en/zh/ja/ko/th/auto) with the chosen Whisper size (int8).
   Future<AsrResult> transcribeWhisperWavFile(
     String wavPath,
-    String language,
-  ) async {
+    String language, {
+    WhisperModel model = WhisperModel.base,
+  }) async {
     if (!rustCoreReady) {
       throw StateError(
         'Rust core is not loaded, so the ASR engine cannot run. '
         'Init error: ${rustCoreError ?? 'unknown'}',
       );
     }
-    if (!whisperInstalled) {
+    if (!whisperInstalledFor(model)) {
       throw StateError(
-        'Other-language speech model is not installed yet. '
-        'Download it in Models first.',
+        'Other-language speech model (Whisper ${model.label}) is not '
+        'installed yet. Download it in Models first.',
       );
     }
     final t = await rust_api.transcribeWhisperWavFile(
-      encoderPath: _whisperPath('whisper-base-encoder'),
-      decoderPath: _whisperPath('whisper-base-decoder'),
-      vocabPath: _whisperPath('whisper-vocab'),
+      encoderPath: _whisperPath(model, model.encoderId),
+      decoderPath: _whisperPath(model, model.decoderId),
+      vocabPath: _whisperPath(model, 'whisper-vocab'),
       wavPath: wavPath,
       language: language,
     );

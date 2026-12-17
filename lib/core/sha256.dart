@@ -77,9 +77,13 @@ const List<int> _k = [
 
 int _rotr(int x, int n) => ((x >> n) | (x << (32 - n))) & 0xffffffff;
 
-/// SHA-256 digest of [data] as 32 bytes.
-Uint8List sha256Bytes(List<int> data) {
-  final h = <int>[
+/// Incremental SHA-256 hasher: feed chunks with [add] (any size, any
+/// split), then read [digestHex]/[digestBytes] once. Lets the model
+/// manager hash a 600 MB pack from a file stream instead of loading
+/// the whole file into memory. Correctness is pinned against the
+/// one-shot vectors and chunked-vs-whole equality in tests.
+class Sha256 {
+  final List<int> _h = [
     0x6a09e667,
     0xbb67ae85,
     0x3c6ef372,
@@ -89,27 +93,59 @@ Uint8List sha256Bytes(List<int> data) {
     0x1f83d9ab,
     0x5be0cd19,
   ];
+  final Uint8List _block = Uint8List(64);
+  int _blockLength = 0;
+  int _totalLength = 0;
+  bool _finished = false;
 
-  final bitLength = data.length * 8;
-  final paddedLength = ((data.length + 9 + 63) ~/ 64) * 64;
-  final msg = Uint8List(paddedLength);
-  msg.setRange(0, data.length, data);
-  msg[data.length] = 0x80;
-  final view = ByteData.view(msg.buffer);
-  view.setUint64(paddedLength - 8, bitLength, Endian.big);
+  /// Total bytes fed so far.
+  int get length => _totalLength;
 
-  final w = List<int>.filled(64, 0);
-  for (var block = 0; block < paddedLength; block += 64) {
+  void add(List<int> chunk) {
+    if (_finished) throw StateError('Sha256 already finished');
+    _totalLength += chunk.length;
+    var offset = 0;
+    if (_blockLength > 0) {
+      final take = chunk.length < 64 - _blockLength
+          ? chunk.length
+          : 64 - _blockLength;
+      _block.setRange(_blockLength, _blockLength + take, chunk);
+      _blockLength += take;
+      offset += take;
+      if (_blockLength == 64) {
+        _compress(_block, 0);
+        _blockLength = 0;
+      }
+    }
+    while (chunk.length - offset >= 64) {
+      // Compress straight out of the caller's chunk when possible.
+      if (chunk is Uint8List) {
+        _compress(chunk, offset);
+      } else {
+        _block.setRange(0, 64, chunk, offset);
+        _compress(_block, 0);
+      }
+      offset += 64;
+    }
+    if (offset < chunk.length) {
+      _block.setRange(0, chunk.length - offset, chunk, offset);
+      _blockLength = chunk.length - offset;
+    }
+  }
+
+  void _compress(Uint8List data, int offset) {
+    final view = ByteData.view(data.buffer, data.offsetInBytes + offset, 64);
+    final w = List<int>.filled(64, 0);
     for (var i = 0; i < 16; i++) {
-      w[i] = view.getUint32(block + i * 4, Endian.big);
+      w[i] = view.getUint32(i * 4, Endian.big);
     }
     for (var i = 16; i < 64; i++) {
       final s0 = _rotr(w[i - 15], 7) ^ _rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
       final s1 = _rotr(w[i - 2], 17) ^ _rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
       w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & 0xffffffff;
     }
-    var a = h[0], b = h[1], c = h[2], d = h[3];
-    var e = h[4], f = h[5], g = h[6], hh = h[7];
+    var a = _h[0], b = _h[1], c = _h[2], d = _h[3];
+    var e = _h[4], f = _h[5], g = _h[6], hh = _h[7];
     for (var i = 0; i < 64; i++) {
       final s1 = _rotr(e, 6) ^ _rotr(e, 11) ^ _rotr(e, 25);
       final ch = (e & f) ^ ((~e & 0xffffffff) & g);
@@ -126,24 +162,42 @@ Uint8List sha256Bytes(List<int> data) {
       b = a;
       a = (temp1 + temp2) & 0xffffffff;
     }
-    h[0] = (h[0] + a) & 0xffffffff;
-    h[1] = (h[1] + b) & 0xffffffff;
-    h[2] = (h[2] + c) & 0xffffffff;
-    h[3] = (h[3] + d) & 0xffffffff;
-    h[4] = (h[4] + e) & 0xffffffff;
-    h[5] = (h[5] + f) & 0xffffffff;
-    h[6] = (h[6] + g) & 0xffffffff;
-    h[7] = (h[7] + hh) & 0xffffffff;
+    _h[0] = (_h[0] + a) & 0xffffffff;
+    _h[1] = (_h[1] + b) & 0xffffffff;
+    _h[2] = (_h[2] + c) & 0xffffffff;
+    _h[3] = (_h[3] + d) & 0xffffffff;
+    _h[4] = (_h[4] + e) & 0xffffffff;
+    _h[5] = (_h[5] + f) & 0xffffffff;
+    _h[6] = (_h[6] + g) & 0xffffffff;
+    _h[7] = (_h[7] + hh) & 0xffffffff;
   }
 
-  final out = Uint8List(32);
-  final outView = ByteData.view(out.buffer);
-  for (var i = 0; i < 8; i++) {
-    outView.setUint32(i * 4, h[i], Endian.big);
+  /// Final digest. Callable once; further [add] throws.
+  Uint8List digestBytes() {
+    if (_finished) throw StateError('Sha256 already finished');
+    _finished = true;
+    final bitLength = _totalLength * 8;
+    final tail = Uint8List(128);
+    tail.setRange(0, _blockLength, _block);
+    tail[_blockLength] = 0x80;
+    final tailLength = _blockLength < 56 ? 64 : 128;
+    ByteData.view(tail.buffer).setUint64(tailLength - 8, bitLength, Endian.big);
+    _compress(tail, 0);
+    if (tailLength == 128) _compress(tail, 64);
+    final out = Uint8List(32);
+    final outView = ByteData.view(out.buffer);
+    for (var i = 0; i < 8; i++) {
+      outView.setUint32(i * 4, _h[i], Endian.big);
+    }
+    return out;
   }
-  return out;
+
+  String digestHex() =>
+      digestBytes().map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 }
 
+/// SHA-256 digest of [data] as 32 bytes.
+Uint8List sha256Bytes(List<int> data) => (Sha256()..add(data)).digestBytes();
+
 /// SHA-256 of [data] as a lowercase hex string.
-String sha256Hex(List<int> data) =>
-    sha256Bytes(data).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+String sha256Hex(List<int> data) => (Sha256()..add(data)).digestHex();
