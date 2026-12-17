@@ -3,10 +3,12 @@
 /// On launch (unless the user opted out) the app asks GitHub for the
 /// latest release of hidecard/mm-speech and, if it is newer than this
 /// build, offers to download the platform asset. Nothing is installed
-/// silently: the user taps Download, sees progress, and then opens the
-/// downloaded file themselves (desktop: we hand it to the OS opener;
-/// Android: no installer-intent plugin is bundled, so we show the
-/// saved path and the release page URL instead of pretending).
+/// silently: the user taps Download & Install, sees progress, and
+/// the system installer opens (Android ACTION_VIEW via FileProvider;
+/// desktop: OS opener on the downloaded zip/deb/dmg). Android
+/// installs OVER the old version (same package + signature), so
+/// models/history/settings are kept; the user still confirms in
+/// the system dialog — silent overwrite is impossible sideloaded.
 ///
 /// Privacy: the only request is a plain GET to api.github.com with a
 /// User-Agent header. No telemetry, no identifiers, no account. Every
@@ -24,12 +26,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Version of this build. Keep in sync with `version:` in pubspec.yaml
 /// (package_info_plus is not a dependency, so this constant is the
 /// source the update check compares against).
-const String kCurrentVersion = '0.11.0';
+const String kCurrentVersion = '0.11.1';
 
 const String kLatestReleaseApiUrl =
     'https://api.github.com/repos/hidecard/mm-speech/releases/latest';
@@ -37,6 +40,49 @@ const String kReleasesPageUrl =
     'https://github.com/hidecard/mm-speech/releases';
 
 enum UpdatePlatform { android, windows, linux, macos, other }
+
+/// Outcome of handing a downloaded update to the OS installer.
+enum InstallResult {
+  /// System installer / opener started; user confirms there.
+  started,
+
+  /// Android: "install unknown apps" not yet granted for Mm Speech;
+  /// the settings page was opened. Tap Install again after allowing.
+  needsPermission,
+
+  /// Could not start anything; caller shows the saved path.
+  failed,
+}
+
+/// Launches the platform installer for [file]. Injectable for tests.
+typedef InstallLauncher = Future<InstallResult> Function(File file);
+
+const MethodChannel _updateChannel = MethodChannel(
+  'com.hidecard.mm_speech/update',
+);
+
+/// Android: ACTION_VIEW install intent via MainActivity/FileProvider.
+Future<InstallResult> _androidInstall(File file) async {
+  try {
+    final result = await _updateChannel.invokeMethod<String>('installApk', {
+      'path': file.path,
+    });
+    return switch (result) {
+      'started' => InstallResult.started,
+      'needs_permission' => InstallResult.needsPermission,
+      _ => InstallResult.failed,
+    };
+  } catch (_) {
+    return InstallResult.failed;
+  }
+}
+
+/// Human size for the dialog, e.g. `21.7 MB`.
+String formatAssetSize(int bytes) {
+  if (bytes <= 0) return 'size unknown';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
 
 UpdatePlatform currentUpdatePlatform() {
   try {
@@ -264,7 +310,9 @@ class UpdateService {
     ReleaseFetcher? fetcher,
     this.currentVersion = kCurrentVersion,
     UpdatePlatform? platform,
+    InstallLauncher? installLauncher,
   }) : _fetcher = fetcher ?? _defaultFetcher,
+       _installLauncher = installLauncher,
        platform = platform ?? currentUpdatePlatform();
 
   /// JSON file holding `{"autoCheck": bool}` in the app support dir.
@@ -273,6 +321,7 @@ class UpdateService {
   final String currentVersion;
   final UpdatePlatform platform;
   final ReleaseFetcher _fetcher;
+  final InstallLauncher? _installLauncher;
 
   Future<bool> autoCheckEnabled() async {
     try {
@@ -393,11 +442,20 @@ class UpdateService {
     }
   }
 
-  /// Hands [file] to the OS opener on desktop (xdg-open / open /
-  /// explorer). Returns false on Android/other, where no plugin is
-  /// bundled to fire an install intent — the caller then shows the
-  /// saved path honestly instead of claiming an install started.
-  Future<bool> openDownloadedFile(File file) => _openWithOs(file.path);
+  /// Starts installing [file]: Android system installer intent
+  /// (overwrite, data kept, user confirms), desktop OS opener on
+  /// the zip/deb/dmg (safe: never extracts/replaces in place).
+  Future<InstallResult> installDownloadedFile(File file) async {
+    if (_installLauncher != null) return _installLauncher(file);
+    if (platform == UpdatePlatform.android) return _androidInstall(file);
+    return await _openWithOs(file.path)
+        ? InstallResult.started
+        : InstallResult.failed;
+  }
+
+  /// Back-compat boolean wrapper.
+  Future<bool> openDownloadedFile(File file) async =>
+      await installDownloadedFile(file) == InstallResult.started;
 
   /// Opens a web page (the release page) on desktop; false elsewhere.
   Future<bool> openReleasePage(String url) => _openWithOs(url);
@@ -471,19 +529,12 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         },
       );
       if (!mounted) return;
-      final opened = await widget.service.openDownloadedFile(file);
+      final result = await widget.service.installDownloadedFile(file);
       if (!mounted) return;
       setState(() {
         _downloading = false;
         _downloaded = file;
-        _status = opened
-            ? 'Downloaded to ${file.path} and handed to your system '
-                  'to open. Follow its prompts to finish updating.'
-            : 'Downloaded to:\n${file.path}\n\n'
-                  'Mm Speech cannot start the installer itself on this '
-                  'platform. Open that file from your file manager to '
-                  'install, or get it from the release page:\n'
-                  '${widget.release.htmlUrl}';
+        _status = _installStatus(result, file);
       });
     } catch (_) {
       if (!mounted) return;
@@ -495,6 +546,31 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             '${widget.release.htmlUrl}';
       });
     }
+  }
+
+  String _installStatus(InstallResult result, File file) => switch (result) {
+    InstallResult.started =>
+      'Installer opened. Confirm there to finish — it installs '
+          'over the current version, so your models, history '
+          'and settings are kept. No need to uninstall.',
+    InstallResult.needsPermission =>
+      'Android needs permission to install updates from Mm '
+          'Speech. Allow "install unknown apps" on the settings '
+          'page that opened, come back, and tap Install.',
+    InstallResult.failed =>
+      'Downloaded to:\n${file.path}\n\n'
+          'Could not open the installer automatically. Tap '
+          'Install to retry, open that file from your file '
+          'manager, or use the release page:\n'
+          '${widget.release.htmlUrl}',
+  };
+
+  Future<void> _installAgain() async {
+    final file = _downloaded;
+    if (file == null) return;
+    final result = await widget.service.installDownloadedFile(file);
+    if (!mounted) return;
+    setState(() => _status = _installStatus(result, file));
   }
 
   @override
@@ -511,7 +587,15 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           children: [
             Text(
               'You have ${widget.service.currentVersion}. '
-              'A newer Mm Speech is on GitHub Releases.',
+              'A newer Mm Speech is on GitHub Releases.'
+              '${asset == null ? '' : ' Download size: '
+                        '${formatAssetSize(asset.size)}.'}',
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Installs over the current version — models, history '
+              'and settings are kept. You confirm in the system '
+              'installer; nothing installs silently.',
             ),
             if (notes.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -562,7 +646,12 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         if (asset != null && _downloaded == null)
           FilledButton(
             onPressed: _downloading ? null : _download,
-            child: const Text('Download'),
+            child: const Text('Download & Install'),
+          ),
+        if (_downloaded != null)
+          FilledButton(
+            onPressed: _downloading ? null : _installAgain,
+            child: const Text('Install'),
           ),
       ],
     );
