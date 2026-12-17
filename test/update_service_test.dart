@@ -45,6 +45,7 @@ Map<String, dynamic> releaseFixture({String tag = 'v99.0.0'}) => {
 };
 
 void main() {
+  installTests();
   group('semver compare', () {
     test('newer patch is an update', () {
       expect(isNewerVersion('0.7.1', '0.7.0'), isTrue);
@@ -258,5 +259,34 @@ void main() {
     final truncated = truncateNotes(long, maxChars: 100);
     expect(truncated.length, 101); // 100 chars + ellipsis
     expect(truncated, endsWith('…'));
+  });
+}
+
+void installTests() {
+  group('installDownloadedFile', () {
+    test('injected launcher result passes through', () async {
+      final dir = await Directory.systemTemp.createTemp('mm_update');
+      addTearDown(() => dir.delete(recursive: true));
+      final service = UpdateService(
+        settingsFile: File('${dir.path}/settings.json'),
+        supportDir: dir,
+        platform: UpdatePlatform.android,
+        installLauncher: (_) async => InstallResult.needsPermission,
+      );
+      expect(
+        await service.installDownloadedFile(File('${dir.path}/x.apk')),
+        InstallResult.needsPermission,
+      );
+      expect(
+        await service.openDownloadedFile(File('${dir.path}/x.apk')),
+        isFalse,
+      );
+    });
+
+    test('formatAssetSize', () {
+      expect(formatAssetSize(0), 'size unknown');
+      expect(formatAssetSize(512 * 1024), '512 KB');
+      expect(formatAssetSize(22700000), '21.6 MB');
+    });
   });
 }
