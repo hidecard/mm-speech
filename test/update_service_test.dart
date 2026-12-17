@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mm_speech/core/update_service.dart';
 
 /// Trimmed fixture shaped like the GitHub "latest release" API reply.
-Map<String, dynamic> releaseFixture({String tag = 'v0.7.1'}) => {
+Map<String, dynamic> releaseFixture({String tag = 'v99.0.0'}) => {
   'tag_name': tag,
   'name': 'Mm Speech $tag',
   'html_url': 'https://github.com/hidecard/mm-speech/releases/tag/$tag',
@@ -86,18 +86,18 @@ void main() {
   group('release JSON parsing', () {
     test('parses tag, notes, url and assets from fixture', () {
       final release = ReleaseInfo.fromJson(releaseFixture());
-      expect(release.tagName, 'v0.7.1');
-      expect(release.version, '0.7.1');
+      expect(release.tagName, 'v99.0.0');
+      expect(release.version, '99.0.0');
       expect(release.notes, contains('Faster dictation'));
       expect(
         release.htmlUrl,
-        'https://github.com/hidecard/mm-speech/releases/tag/v0.7.1',
+        'https://github.com/hidecard/mm-speech/releases/tag/v99.0.0',
       );
       expect(release.assets, hasLength(5));
       expect(release.assets.first.size, 52428800);
       expect(
         release.assets.first.downloadUrl,
-        endsWith('mm-speech-v0.7.1-android.apk'),
+        endsWith('mm-speech-v99.0.0-android.apk'),
       );
     });
 
@@ -199,7 +199,7 @@ void main() {
     test('newer release is returned', () async {
       final service = serviceReturning(jsonEncode(releaseFixture()));
       final release = await service.checkForUpdate();
-      expect(release?.tagName, 'v0.7.1');
+      expect(release?.tagName, 'v99.0.0');
     });
 
     test('same or older release returns null', () async {
@@ -247,7 +247,7 @@ void main() {
       // Explicit manual check can still bypass the opt-out.
       expect(
         (await service.checkForUpdate(respectOptOut: false))?.tagName,
-        'v0.7.1',
+        'v99.0.0',
       );
     });
   });

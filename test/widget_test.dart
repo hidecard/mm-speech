@@ -58,6 +58,7 @@ void main() {
     for (final title in [
       'Dictate',
       'Transcribe',
+      'Subtitle Studio',
       'Speak',
       'Translation',
       'Convert',
@@ -205,6 +206,12 @@ void main() {
     final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
     await tester.pumpWidget(testApp(manager, tmp));
     await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Speak'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Speak'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Voice not installed'), findsOneWidget);

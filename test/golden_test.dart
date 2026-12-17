@@ -9,6 +9,7 @@ import 'package:mm_speech/core/model_manager.dart';
 import 'package:mm_speech/core/translate_service.dart';
 import 'package:mm_speech/core/tts_service.dart';
 import 'package:mm_speech/main.dart';
+import 'package:mm_speech/ui/subtitle_studio_screen.dart';
 
 MmSpeechApp testApp(ModelManager manager, Directory tmp) {
   return MmSpeechApp(
@@ -180,6 +181,111 @@ void main() {
       const Size(1280, 800),
       Brightness.dark,
       tapText: 'Convert',
+    );
+  });
+
+  // Subtitle Studio responsive proof: 360 / 768 / 1280, light+dark.
+  Future<void> studioShot(
+    WidgetTester tester,
+    String name,
+    Size size,
+    Brightness brightness,
+  ) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.platformBrightnessTestValue = brightness;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: brightness, useMaterial3: true),
+        home: SubtitleStudioScreen(
+          asrService: AsrService(modelManager: manager, appDir: tmp),
+          historyStore: HistoryStore(file: File('${tmp.path}/history.json')),
+          initialSegments: const [
+            HistorySegment(
+              startMs: 0,
+              endMs: 2000,
+              text: 'Hello, welcome to our programming course.',
+            ),
+            HistorySegment(
+              startMs: 2000,
+              endMs: 4500,
+              text: 'Today we learn JavaScript basics.',
+            ),
+          ],
+          myanmarSegments: const [
+            HistorySegment(
+              startMs: 0,
+              endMs: 2000,
+              text: 'မင်္ဂလာပါ၊ Programming သင်တန်းမှ ကြိုဆိုပါတယ်။',
+            ),
+            HistorySegment(
+              startMs: 2000,
+              endMs: 4500,
+              text: 'ဒီနေ့ JavaScript အခြေခံ သင်မယ်။',
+            ),
+          ],
+          title: 'idea1.mp4',
+          durationMs: 4500,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(SubtitleStudioScreen),
+      matchesGoldenFile('goldens/$name.png'),
+    );
+  }
+
+  testWidgets('golden studio phone360 light', skip: !hasGoldens, (t) async {
+    await studioShot(
+      t,
+      'studio_phone360_light',
+      const Size(360, 800),
+      Brightness.light,
+    );
+  });
+  testWidgets('golden studio phone360 dark', skip: !hasGoldens, (t) async {
+    await studioShot(
+      t,
+      'studio_phone360_dark',
+      const Size(360, 800),
+      Brightness.dark,
+    );
+  });
+  testWidgets('golden studio tablet light', skip: !hasGoldens, (t) async {
+    await studioShot(
+      t,
+      'studio_tablet_light',
+      const Size(768, 1024),
+      Brightness.light,
+    );
+  });
+  testWidgets('golden studio tablet dark', skip: !hasGoldens, (t) async {
+    await studioShot(
+      t,
+      'studio_tablet_dark',
+      const Size(768, 1024),
+      Brightness.dark,
+    );
+  });
+  testWidgets('golden studio desktop light', skip: !hasGoldens, (t) async {
+    await studioShot(
+      t,
+      'studio_desktop_light',
+      const Size(1280, 800),
+      Brightness.light,
+    );
+  });
+  testWidgets('golden studio desktop dark', skip: !hasGoldens, (t) async {
+    await studioShot(
+      t,
+      'studio_desktop_dark',
+      const Size(1280, 800),
+      Brightness.dark,
     );
   });
 }
