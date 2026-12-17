@@ -24,6 +24,7 @@ use std::collections::HashMap;
 
 /// Target language token for Myanmar (`__my__`).
 pub const MY_TOKEN: i64 = 128065;
+#[cfg(feature = "asr-ort")]
 const EOS: i64 = 2;
 const UNK: i64 = 3;
 const METASPACE: char = '▁';
