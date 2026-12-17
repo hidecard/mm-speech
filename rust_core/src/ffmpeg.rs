@@ -302,6 +302,252 @@ pub fn burn_in_subtitles(
     Err(format!("subtitle burn-in failed: {last_err}"))
 }
 
+// ---- Audio Tools (v0.10.0): trim/merge/split/volume/speed/silence/
+// normalize/convert through the same bundled FFmpeg. Encoder choice
+// is probed from the actual binary (`-encoders`); a missing encoder
+// is an honest error naming it, never a silent format swap.
+
+/// Encoders this FFmpeg build actually has (names from `-encoders`).
+pub fn available_encoders(ffmpeg: &Path) -> Vec<String> {
+    let out = Command::new(ffmpeg)
+        .args(["-hide_banner", "-encoders"])
+        .output();
+    let Ok(out) = out else { return Vec::new() };
+    let text = String::from_utf8_lossy(&out.stdout);
+    text.lines()
+        .filter_map(|l| l.split_whitespace().nth(1))
+        .map(str::to_string)
+        .collect()
+}
+
+/// (encoder candidates in preference order, honest label) per output
+/// extension. Empty vec = unknown extension.
+pub fn encoder_candidates(ext: &str) -> Vec<&'static str> {
+    match ext.to_ascii_lowercase().as_str() {
+        "wav" => vec!["pcm_s16le"],
+        "mp3" => vec!["libmp3lame"],
+        "flac" => vec!["flac"],
+        "ogg" => vec!["libvorbis", "vorbis"],
+        "m4a" | "aac" => vec!["aac"],
+        _ => vec![],
+    }
+}
+
+fn pick_encoder(ffmpeg: &Path, ext: &str) -> Result<String, String> {
+    let candidates = encoder_candidates(ext);
+    if candidates.is_empty() {
+        return Err(format!(
+            "unsupported output format '.{ext}' (use wav, mp3, flac, ogg or m4a)"
+        ));
+    }
+    let have = available_encoders(ffmpeg);
+    for c in &candidates {
+        if have.iter().any(|e| e == c) {
+            return Ok(c.to_string());
+        }
+    }
+    Err(format!(
+        "this FFmpeg build has no {} encoder for .{ext} output \
+         (minimal Android build: wav/m4a only) — pick another format",
+        candidates.join("/")
+    ))
+}
+
+/// atempo only accepts 0.5–2.0 per instance; chain for wider range.
+pub fn atempo_chain(speed: f64) -> String {
+    let mut parts = Vec::new();
+    let mut s = speed.clamp(0.25, 4.0);
+    while s > 2.0 {
+        parts.push("atempo=2.0".to_string());
+        s /= 2.0;
+    }
+    while s < 0.5 {
+        parts.push("atempo=0.5".to_string());
+        s /= 0.5;
+    }
+    parts.push(format!("atempo={s:.3}"));
+    parts.join(",")
+}
+
+/// Pure argument builder for one audio-tool operation. `value` is
+/// dB (volume), factor (speed) or seconds-per-part (split);
+/// `start_ms`/`end_ms` bound trim (end 0 = to end of file).
+pub fn audio_tool_args(
+    operation: &str,
+    inputs: &[String],
+    output: &str,
+    encoder: &str,
+    start_ms: i64,
+    end_ms: i64,
+    value: f64,
+) -> Result<Vec<String>, String> {
+    let mut args: Vec<String> = vec!["-hide_banner".into(), "-nostdin".into(), "-y".into()];
+    let tail = |args: &mut Vec<String>| {
+        args.extend(["-vn".into(), "-c:a".into(), encoder.into(), output.into()]);
+    };
+    match operation {
+        "trim" => {
+            if end_ms > 0 && end_ms <= start_ms {
+                return Err("trim end must be after trim start".into());
+            }
+            args.extend([
+                "-ss".into(),
+                format!("{:.3}", start_ms.max(0) as f64 / 1000.0),
+            ]);
+            args.extend(["-i".into(), inputs[0].clone()]);
+            if end_ms > 0 {
+                // -t duration, not -to: with input seeking (-ss before
+                // -i) -to is relative to the seek point in practice.
+                args.extend([
+                    "-t".into(),
+                    format!("{:.3}", (end_ms - start_ms.max(0)) as f64 / 1000.0),
+                ]);
+            }
+            tail(&mut args);
+        }
+        "merge" => {
+            if inputs.len() < 2 {
+                return Err("merge needs at least 2 files".into());
+            }
+            for i in inputs {
+                args.extend(["-i".into(), i.clone()]);
+            }
+            let labels: String = (0..inputs.len()).map(|i| format!("[{i}:a]")).collect();
+            args.extend([
+                "-filter_complex".into(),
+                format!("{labels}concat=n={}:v=0:a=1[out]", inputs.len()),
+                "-map".into(),
+                "[out]".into(),
+            ]);
+            tail(&mut args);
+        }
+        "split" => {
+            if value < 1.0 {
+                return Err("split part length must be at least 1 second".into());
+            }
+            // output is a printf pattern, e.g. part-%03d.wav
+            args.extend([
+                "-i".into(),
+                inputs[0].clone(),
+                "-vn".into(),
+                "-c:a".into(),
+                encoder.into(),
+                "-f".into(),
+                "segment".into(),
+                "-segment_time".into(),
+                format!("{value:.0}"),
+                "-reset_timestamps".into(),
+                "1".into(),
+                output.into(),
+            ]);
+        }
+        "volume" | "speed" | "silence" | "normalize" | "convert" => {
+            args.extend(["-i".into(), inputs[0].clone()]);
+            let filter = match operation {
+                "volume" => Some(format!("volume={value:.1}dB")),
+                "speed" => Some(atempo_chain(value)),
+                "silence" => Some(
+                    "silenceremove=start_periods=1:start_threshold=-50dB:\
+                     stop_periods=-1:stop_threshold=-50dB:stop_duration=0.5"
+                        .into(),
+                ),
+                "normalize" => Some("loudnorm=I=-16:TP=-1.5:LRA=11".into()),
+                _ => None,
+            };
+            if let Some(f) = filter {
+                args.extend(["-af".into(), f]);
+            }
+            tail(&mut args);
+        }
+        other => return Err(format!("unknown audio operation '{other}'")),
+    }
+    Ok(args)
+}
+
+/// Run one audio-tool operation; returns the encoder used.
+pub fn audio_tool(
+    ffmpeg: &Path,
+    operation: &str,
+    inputs: &[String],
+    output: &str,
+    start_ms: i64,
+    end_ms: i64,
+    value: f64,
+) -> Result<String, String> {
+    if inputs.is_empty() {
+        return Err("no input file".into());
+    }
+    for i in inputs {
+        if !Path::new(i).is_file() {
+            return Err(format!("input file not found: {i}"));
+        }
+    }
+    let ext = Path::new(output)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("");
+    let encoder = pick_encoder(ffmpeg, ext)?;
+    let args = audio_tool_args(operation, inputs, output, &encoder, start_ms, end_ms, value)?;
+    run_ffmpeg(ffmpeg, &args, None)?;
+    if operation != "split" && !Path::new(output).is_file() {
+        return Err(format!("FFmpeg produced no output file at {output}"));
+    }
+    Ok(encoder)
+}
+
+/// Waveform peaks (0.0–1.0) in `buckets` columns: decode to 8 kHz
+/// mono s16le through FFmpeg and take per-bucket max amplitude.
+pub fn waveform_peaks(ffmpeg: &Path, input: &str, buckets: u32) -> Result<Vec<f32>, String> {
+    if !Path::new(input).is_file() {
+        return Err(format!("input file not found: {input}"));
+    }
+    let out = Command::new(ffmpeg)
+        .args([
+            "-hide_banner",
+            "-nostdin",
+            "-v",
+            "error",
+            "-i",
+            input,
+            "-vn",
+            "-ac",
+            "1",
+            "-ar",
+            "8000",
+            "-f",
+            "s16le",
+            "-",
+        ])
+        .output()
+        .map_err(|e| format!("cannot run {}: {e}", ffmpeg.display()))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let tail: Vec<&str> = stderr.lines().rev().take(3).collect();
+        return Err(format!(
+            "FFmpeg waveform decode failed: {}",
+            tail.join(" | ")
+        ));
+    }
+    Ok(peaks_from_s16le(&out.stdout, buckets.max(1) as usize))
+}
+
+pub fn peaks_from_s16le(bytes: &[u8], buckets: usize) -> Vec<f32> {
+    let n = bytes.len() / 2;
+    if n == 0 {
+        return vec![0.0; buckets];
+    }
+    let mut peaks = vec![0.0f32; buckets];
+    for i in 0..n {
+        let v = i16::from_le_bytes([bytes[2 * i], bytes[2 * i + 1]]);
+        let amp = (v as f32 / 32768.0).abs();
+        let b = (i * buckets / n).min(buckets - 1);
+        if amp > peaks[b] {
+            peaks[b] = amp;
+        }
+    }
+    peaks
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,5 +632,37 @@ mod tests {
         if let Some(p) = locate_ffmpeg("/nonexistent-mm-speech-dir") {
             assert!(p.is_file(), "{}", p.display());
         }
+    }
+
+    #[test]
+    fn audio_tool_arg_builders() {
+        let inp = vec!["a.mp3".to_string()];
+        let trim = audio_tool_args("trim", &inp, "o.wav", "pcm_s16le", 1500, 4000, 0.0).unwrap();
+        assert!(trim.windows(2).any(|w| w == ["-ss", "1.500"]));
+        assert!(trim.windows(2).any(|w| w == ["-t", "2.500"]));
+        assert!(audio_tool_args("trim", &inp, "o.wav", "pcm_s16le", 4000, 1000, 0.0).is_err());
+        let two = vec!["a.wav".to_string(), "b.wav".to_string()];
+        let merge = audio_tool_args("merge", &two, "o.wav", "pcm_s16le", 0, 0, 0.0).unwrap();
+        assert!(merge.iter().any(|a| a.contains("concat=n=2")));
+        assert!(audio_tool_args("merge", &inp, "o.wav", "pcm_s16le", 0, 0, 0.0).is_err());
+        let split = audio_tool_args("split", &inp, "p-%03d.wav", "pcm_s16le", 0, 0, 60.0).unwrap();
+        assert!(split.windows(2).any(|w| w == ["-segment_time", "60"]));
+        assert_eq!(atempo_chain(1.5), "atempo=1.500");
+        assert_eq!(atempo_chain(3.0), "atempo=2.0,atempo=1.500");
+        assert_eq!(atempo_chain(0.25), "atempo=0.5,atempo=0.500");
+        assert_eq!(encoder_candidates("mp3"), vec!["libmp3lame"]);
+        assert!(encoder_candidates("xyz").is_empty());
+    }
+
+    #[test]
+    fn peaks_buckets() {
+        // 4 samples: 0, max, half, 0 -> 2 buckets [1.0, 0.5]
+        let mut bytes = Vec::new();
+        for v in [0i16, 32767, 16384, 0] {
+            bytes.extend(v.to_le_bytes());
+        }
+        let peaks = peaks_from_s16le(&bytes, 2);
+        assert!(peaks[0] > 0.99 && (peaks[1] - 0.5).abs() < 0.01);
+        assert_eq!(peaks_from_s16le(&[], 3), vec![0.0, 0.0, 0.0]);
     }
 }

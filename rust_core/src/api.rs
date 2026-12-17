@@ -230,13 +230,46 @@ pub fn synthesize_to_wav(
     })
 }
 
+/// Run one Audio Tools operation (trim/merge/split/volume/speed/
+/// silence/normalize/convert) through FFmpeg. Returns encoder used;
+/// missing encoders error honestly (see ffmpeg::pick_encoder).
+pub fn audio_tool(
+    ffmpeg: String,
+    operation: String,
+    inputs: Vec<String>,
+    output: String,
+    start_ms: i64,
+    end_ms: i64,
+    value: f64,
+) -> Result<String, String> {
+    ffmpeg::audio_tool(
+        std::path::Path::new(&ffmpeg),
+        &operation,
+        &inputs,
+        &output,
+        start_ms,
+        end_ms,
+        value,
+    )
+}
+
+/// Waveform peaks 0.0–1.0 in `buckets` columns for `input`.
+pub fn waveform_peaks(ffmpeg: String, input: String, buckets: u32) -> Result<Vec<f32>, String> {
+    ffmpeg::waveform_peaks(std::path::Path::new(&ffmpeg), &input, buckets)
+}
+
+/// Encoder names present in this FFmpeg build (honest format UI).
+pub fn ffmpeg_encoders(ffmpeg: String) -> Vec<String> {
+    ffmpeg::available_encoders(std::path::Path::new(&ffmpeg))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn version_is_crate_version() {
-        assert_eq!(core_version(), "0.9.1");
+        assert_eq!(core_version(), "0.10.0");
     }
 
     #[test]
