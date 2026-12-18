@@ -1,6 +1,8 @@
 # Mm Speech
 
-**Offline Burmese language toolkit — Android, Windows, macOS, Linux.**
+**Offline Myanmar Speech & Language Studio — Android, Windows, macOS, Linux.**
+
+*Your Voice. Your Language. Your Freedom.*
 
 မြန်မာအသံနဲ့ စာ — internet မလိုဘဲ။
 (Burmese voice and text — without the internet.)
@@ -21,6 +23,8 @@ and your audio and text never leave your phone or computer.
 | **Translation** | Other languages → Myanmar workspace (gist-level, labelled) |
 | **Batch** | Queue many audio/video files for transcription |
 | **Audio Tools** | Trim/merge/split/waveform/volume/speed/silence/normalize/convert |
+| **Reader** | PDF/EPUB/TXT import, page selection, read aloud (Myanmar voice + Smart Pronunciation), bookmark, WAV/MP3 export; scanned PDF needs OCR (not bundled, honest gate) |
+| **Projects** | Project workspace, export presets, diagnostics, recovery |
 | **Models** | Download/update/verify model packs (SHA-256, resume) |
 
 ## Platforms

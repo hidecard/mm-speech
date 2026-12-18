@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0 (P0/P1 review + Reader)
+
+- Mixed Myanmar+English TTS: segmentation API, glued-boundary spacing,
+  camelCase, time/version/currency/abbreviations, Project/tech vocab.
+- Dictate mixed vocabulary (ရီအက် → React), Transcribe find/replace +
+  honest confidence label, Subtitle dual SRT/VTT/ASS export, custom
+  outline/shadow/font style, validation warnings.
+- Projects workspace, atomic recovery drafts, diagnostics, export
+  presets, measured-RTF benchmark helper, voice comparison.
+- **Reader**: pure-Dart PDF (FlateDecode, Tj/TJ, ToUnicode) / EPUB /
+  TXT extraction, page + selection reading via Speak TTS +
+  pronunciation, pause/resume, speed/voice, chunk highlight,
+  bookmark/history, WAV/MP3 export. Scanned PDF: honest OCR gate
+  (no local OCR engine bundled yet).
+
 ## 1.0.1 (UI audit + error hunt + Whisper-tiny)
 
 - **UI audit**: all 11 screens checked headless at 360/768/1280,
