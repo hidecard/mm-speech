@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.3 (Speak dialog + PDF text fix + macOS DMG back)
+
+- Speak: completion now shows a dialog (Done + duration, Export WAV /
+  Play-Pause / Close) instead of only a line at the bottom.
+- PDF Reader: text ordered by page position, Zawgyi PDF auto-convert
+  to Unicode, stray spaces before combining marks removed, wrapped
+  lines rejoin into paragraphs. CID-font PDFs may still show the
+  honest OCR-needed gate.
+- macOS: CI runner macos-14 (retired) -> macos-15; DMG back.
+- OCR: optional Tesseract (Apache-2.0, Myanmar) engine added; scanned
+  PDF page rendering not wired into Reader yet.
+
 ## 1.1.2 (Stable signing fix)
 
 - Gradle debug signingConfig now explicitly uses the cached
