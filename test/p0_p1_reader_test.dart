@@ -154,6 +154,81 @@ void main() {
       expect(doc.warning, contains('OCR'));
       expect(const NoOcrEngine().available, isFalse);
     });
+    test('CID glyph IDs without ToUnicode -> OCR gate, no boxes', () {
+      // Screenshot case: hex codes 0001..0008 etc. are glyph IDs.
+      final codes = List.generate(
+        40,
+        (i) => (i % 14 + 1).toRadixString(16).padLeft(4, '0'),
+      ).join();
+      final doc = extractDocument(
+        'cid.pdf',
+        makePdf('BT /F1 12 Tf <$codes> Tj ET'),
+      );
+      expect(doc.needsOcr, isTrue);
+      expect(doc.warning, contains('CID'));
+      expect(doc.fullText.runes.any((r) => r < 0x20 && r != 0x0A), isFalse);
+    });
+    test('ObjStm font + ToUnicode expands and maps CID codes', () {
+      final cmap =
+          '/CIDInit /ProcSet findresource begin 12 dict begin '
+          'begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange '
+          '2 beginbfchar <0001> <1000> <0002> <1001> endbfchar '
+          'endcmap end end';
+      final font =
+          '<< /Type /Font /Subtype /Type0 /BaseFont /X '
+          '/Encoding /Identity-H /DescendantFonts [7 0 R] /ToUnicode 6 0 R >>';
+      final bodies = [
+        font,
+        '<< /Length ${cmap.length} >>\nstream\n$cmap\nendstream',
+      ];
+      var header = '';
+      var offset = 0;
+      final ids = [5, 6];
+      for (var i = 0; i < bodies.length; i++) {
+        header += '${ids[i]} $offset ';
+        offset += bodies[i].length;
+      }
+      final objStm = ZLibEncoder().convert(
+        latin1.encode(header + bodies.join()),
+      );
+      final content = 'BT /F1 12 Tf <0001000200010002> Tj ET';
+      final contentStream = ZLibEncoder().convert(latin1.encode(content));
+      final buf = BytesBuilder()
+        ..add(latin1.encode('%PDF-1.5\n'))
+        ..add(
+          latin1.encode('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n'),
+        )
+        ..add(
+          latin1.encode(
+            '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+          ),
+        )
+        ..add(
+          latin1.encode(
+            '3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+          ),
+        )
+        ..add(
+          latin1.encode(
+            '4 0 obj\n<< /Length ${contentStream.length} /Filter /FlateDecode >>\nstream\n',
+          ),
+        )
+        ..add(contentStream)
+        ..add(latin1.encode('\nendstream\nendobj\n'))
+        ..add(
+          latin1.encode(
+            '8 0 obj\n<< /Type /ObjStm /N 2 /First ${header.length} /Length ${objStm.length} /Filter /FlateDecode >>\nstream\n',
+          ),
+        )
+        ..add(objStm)
+        ..add(latin1.encode('\nendstream\nendobj\n%%EOF'));
+      final doc = extractDocument('objstm.pdf', buf.toBytes());
+      expect(doc.fullText, contains('\u1000\u1001'));
+      expect(doc.needsOcr, isFalse);
+    });
+    test('cleanDocumentText strips control chars', () {
+      expect(cleanDocumentText('a\u0001b\u0008c'), 'abc');
+    });
     test('TXT paginate + chunks', () {
       final doc = extractDocument(
         'a.txt',
