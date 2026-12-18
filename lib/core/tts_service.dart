@@ -198,6 +198,15 @@ class TtsService {
   List<ModelPack> get voices =>
       modelManager.catalog.where((p) => p.id.startsWith('nara-mini-')).toList();
 
+  /// First downloaded voice, else first voice (Reader/Speak default
+  /// must not pick an undownloaded voice when another is installed).
+  ModelPack? get defaultVoice {
+    for (final v in voices) {
+      if (voiceInstalled(v)) return v;
+    }
+    return voices.isEmpty ? null : voices.first;
+  }
+
   bool voiceInstalled(ModelPack voice) =>
       modelManager.stateOf(voice) == ModelState.installed;
 

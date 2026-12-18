@@ -4,8 +4,10 @@
 ///
 /// Honest limits: encrypted PDFs, scanned/image-only PDFs (no text
 /// layer — needs OCR, not bundled), Type3/CID fonts without a
-/// ToUnicode map, and object streams (/ObjStm, PDF 1.5+) may yield
-/// partial or no text. Callers must surface [DocumentText.needsOcr]
+/// ToUnicode map may yield glyph IDs instead of text; those are
+/// detected as garbage and reported via [DocumentText.needsOcr]
+/// (OCR-needed) rather than shown as boxes/control characters.
+/// Object streams (/ObjStm, PDF 1.5+) are expanded. Callers must surface [DocumentText.needsOcr]
 /// instead of pretending success.
 library;
 
@@ -106,27 +108,44 @@ DocumentText extractPdf(String fileName, Uint8List bytes) {
   for (final m in objRe.allMatches(raw)) {
     objects[int.parse(m.group(1)!)] = m.group(2)!;
   }
+  _expandObjectStreams(objects, bytes, raw);
   // ToUnicode maps per font object.
   final toUnicode = <int, Map<int, String>>{};
   objects.forEach((id, body) {
-    if (body.contains('beginbfchar') || body.contains('beginbfrange')) {
-      toUnicode[id] = _parseCMap(_streamText(body, bytes, raw) ?? body);
+    final stream = _streamText(body, bytes, raw);
+    final text = stream ?? body;
+    if (text.contains('beginbfchar') || text.contains('beginbfrange')) {
+      toUnicode[id] = _parseCMap(text);
     }
   });
   // Font resource name -> ToUnicode map (via /Fxx N 0 R + /ToUnicode M 0 R)
   final fontMaps = <String, Map<int, String>>{};
   final fontRefRe = RegExp(r'/(F\w+)\s+(\d+)\s+\d+\s+R');
-  for (final m in fontRefRe.allMatches(raw)) {
-    final fontObj = objects[int.parse(m.group(2)!)] ?? '';
+  // Font refs may live in expanded object streams, so scan objects too.
+  final fontScan = '$raw\n${objects.values.join('\n')}';
+  for (final m in fontRefRe.allMatches(fontScan)) {
+    var fontObj = objects[int.parse(m.group(2)!)] ?? '';
+    // Type0 font: ToUnicode may be on the descendant CIDFont.
+    final desc = RegExp(
+      r'/DescendantFonts\s*\[\s*(\d+)\s+\d+\s+R',
+    ).firstMatch(fontObj);
+    if (desc != null) {
+      fontObj = '$fontObj\n${objects[int.parse(desc.group(1)!)] ?? ''}';
+    }
     final tu = RegExp(r'/ToUnicode\s+(\d+)\s+\d+\s+R').firstMatch(fontObj);
     if (tu != null) {
       final map = toUnicode[int.parse(tu.group(1)!)];
       if (map != null) fontMaps[m.group(1)!] = map;
+    } else {
+      final diff = _differencesMap(fontObj);
+      if (diff.isNotEmpty) fontMaps[m.group(1)!] = diff;
     }
   }
   // Page order from /Kids [...] when present.
   final pageIds = <int>[];
-  final kids = RegExp(r'/Kids\s*\[([^\]]*)\]').firstMatch(raw);
+  final kids = RegExp(
+    r'/Kids\s*\[([^\]]*)\]',
+  ).firstMatch('$raw\n${objects.values.join('\n')}');
   if (kids != null) {
     for (final m in RegExp(r'(\d+)\s+\d+\s+R').allMatches(kids.group(1)!)) {
       pageIds.add(int.parse(m.group(1)!));
@@ -179,22 +198,123 @@ DocumentText extractPdf(String fileName, Uint8List bytes) {
       }
     }
   }
-  final totalChars = pages.fold<int>(0, (a, p) => a + p.text.trim().length);
+  final rawChars = pages.fold<int>(0, (a, p) => a + p.text.trim().length);
+  final garbage = pages.fold<int>(0, (a, p) => a + _garbageCount(p.text));
+  final cleaned = [
+    for (final p in pages) DocumentPage(p.number, cleanDocumentText(p.text)),
+  ];
+  final totalChars = cleaned.fold<int>(0, (a, p) => a + p.text.trim().length);
   final hasImages =
       raw.contains('/Subtype /Image') || raw.contains('/Subtype/Image');
+  // CID glyph IDs without ToUnicode extract as control/PUA codes:
+  // mostly-garbage or almost-nothing-survives-cleaning means the text
+  // layer is unusable — say OCR-needed instead of showing boxes.
+  final garbageRatio = rawChars == 0 ? 0.0 : garbage / rawChars;
+  final unusable =
+      rawChars >= 20 && (garbageRatio > 0.15 || totalChars < rawChars * 0.5);
   return DocumentText(
     title: fileName,
     format: 'pdf',
-    pages: pages,
-    needsOcr: totalChars < 20 && hasImages,
-    warning: totalChars < 20
+    pages: cleaned,
+    needsOcr: unusable || (totalChars < 20 && hasImages),
+    warning: unusable
+        ? 'This PDF\'s text layer uses a CID font without a Unicode '
+              'map, so extracted text is unreadable glyph codes. '
+              'OCR is needed to read it — not bundled in this build.'
+        : totalChars < 20
         ? (hasImages
               ? 'No text layer found — this looks like a scanned PDF. '
                     'OCR is not bundled in this build.'
-              : 'No extractable text found (unsupported font/object '
-                    'stream encoding may be the cause).')
+              : 'No extractable text found (unsupported font encoding '
+                    'may be the cause).')
         : null,
   );
+}
+
+/// Strip control/private-use/replacement chars (CID glyph IDs etc.).
+String cleanDocumentText(String text) => String.fromCharCodes(
+  text.runes.where(
+    (r) =>
+        r == 0x0A ||
+        r == 0x09 ||
+        (r >= 0x20 &&
+            r != 0x7F &&
+            !(r >= 0x80 && r <= 0x9F) &&
+            !(r >= 0xE000 && r <= 0xF8FF) &&
+            r != 0xFFFD &&
+            r != 0xFEFF),
+  ),
+);
+
+int _garbageCount(String text) => text.runes
+    .where(
+      (r) =>
+          (r < 0x20 && r != 0x0A && r != 0x09) ||
+          r == 0x7F ||
+          (r >= 0x80 && r <= 0x9F) ||
+          (r >= 0xE000 && r <= 0xF8FF) ||
+          r == 0xFFFD,
+    )
+    .length;
+
+/// Expand /ObjStm object streams into [objects] (PDF 1.5+): header is
+/// /N pairs of "objNum offset", bodies follow at /First.
+void _expandObjectStreams(
+  Map<int, String> objects,
+  Uint8List bytes,
+  String raw,
+) {
+  for (final body in objects.values.toList()) {
+    if (!body.contains('/ObjStm')) continue;
+    final n = int.tryParse(
+      RegExp(r'/N\s+(\d+)').firstMatch(body)?.group(1) ?? '',
+    );
+    final first = int.tryParse(
+      RegExp(r'/First\s+(\d+)').firstMatch(body)?.group(1) ?? '',
+    );
+    final stream = _streamText(body, bytes, raw);
+    if (n == null || first == null || stream == null || first > stream.length) {
+      continue;
+    }
+    final header = stream.substring(0, first).trim().split(RegExp(r'\s+'));
+    final entries = <(int, int)>[];
+    for (var i = 0; i + 1 < header.length && entries.length < n; i += 2) {
+      final id = int.tryParse(header[i]);
+      final off = int.tryParse(header[i + 1]);
+      if (id != null && off != null) entries.add((id, off));
+    }
+    for (var i = 0; i < entries.length; i++) {
+      final (id, off) = entries[i];
+      final end = i + 1 < entries.length
+          ? first + entries[i + 1].$2
+          : stream.length;
+      if (first + off <= end && end <= stream.length) {
+        objects.putIfAbsent(id, () => stream.substring(first + off, end));
+      }
+    }
+  }
+}
+
+/// /Differences glyph names like /uni1000 /u1000 -> code map.
+Map<int, String> _differencesMap(String fontObj) {
+  final map = <int, String>{};
+  final diff = RegExp(r'/Differences\s*\[([^\]]*)\]').firstMatch(fontObj);
+  if (diff == null) return map;
+  var code = -1;
+  for (final tok in diff.group(1)!.trim().split(RegExp(r'\s+'))) {
+    if (!tok.startsWith('/')) {
+      code = int.tryParse(tok) ?? code;
+      continue;
+    }
+    if (code < 0) continue;
+    final name = tok.substring(1);
+    final uni = RegExp(r'^(?:uni|u)([0-9A-Fa-f]{4,6})$').firstMatch(name);
+    if (uni != null) {
+      map[code] = String.fromCharCode(int.parse(uni.group(1)!, radix: 16));
+    }
+    code++;
+  }
+  return map;
 }
 
 /// Decoded stream body of an object, or null. Handles FlateDecode.
@@ -245,21 +365,43 @@ Map<int, String> _parseCMap(String cmap) {
     return String.fromCharCodes(units);
   }
 
-  for (final m in RegExp(
-    r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>',
+  // Only inside bfchar/bfrange sections — the codespacerange
+  // <0000> <FFFF> must not be read as a mapping/range.
+  for (final sec in RegExp(
+    r'beginbfchar(.*?)endbfchar',
+    dotAll: true,
   ).allMatches(cmap)) {
-    // bfchar pairs; bfrange handled below (3-token lines overwrite).
-    map[int.parse(m.group(1)!, radix: 16)] = decodeHex(m.group(2)!);
+    for (final m in RegExp(
+      r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>',
+    ).allMatches(sec.group(1)!)) {
+      map[int.parse(m.group(1)!, radix: 16)] = decodeHex(m.group(2)!);
+    }
   }
-  for (final m in RegExp(
-    r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>',
+  for (final sec in RegExp(
+    r'beginbfrange(.*?)endbfrange',
+    dotAll: true,
   ).allMatches(cmap)) {
-    final from = int.parse(m.group(1)!, radix: 16);
-    final to = int.parse(m.group(2)!, radix: 16);
-    final dst = int.parse(m.group(3)!, radix: 16);
-    if (to - from >= 0 && to - from < 4096) {
-      for (var c = from; c <= to; c++) {
-        map[c] = String.fromCharCode(dst + (c - from));
+    final body = sec.group(1)!;
+    // <from> <to> <dst> form.
+    for (final m in RegExp(
+      r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>',
+    ).allMatches(body)) {
+      final from = int.parse(m.group(1)!, radix: 16);
+      final to = int.parse(m.group(2)!, radix: 16);
+      final dst = int.parse(m.group(3)!, radix: 16);
+      if (to - from >= 0 && to - from < 4096) {
+        for (var c = from; c <= to; c++) {
+          map[c] = String.fromCharCode(dst + (c - from));
+        }
+      }
+    }
+    // <from> <to> [<dst> <dst> ...] array form.
+    for (final m in RegExp(
+      r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*\[([^\]]*)\]',
+    ).allMatches(body)) {
+      var code = int.parse(m.group(1)!, radix: 16);
+      for (final d in RegExp(r'<([0-9A-Fa-f]+)>').allMatches(m.group(3)!)) {
+        map[code++] = decodeHex(d.group(1)!);
       }
     }
   }
@@ -288,15 +430,25 @@ String _pdfContentText(String content, Map<String, Map<int, String>> fontMaps) {
       final ch = inner[i];
       if (ch == r'\' && i + 1 < inner.length) {
         final n = inner[++i];
-        buf.write(switch (n) {
-          'n' => '\n',
-          'r' => '\r',
-          't' => '\t',
-          '(' => '(',
-          ')' => ')',
-          r'\' => r'\',
-          _ => n,
-        });
+        if (RegExp(r'[0-7]').hasMatch(n)) {
+          var oct = n;
+          while (oct.length < 3 &&
+              i + 1 < inner.length &&
+              RegExp(r'[0-7]').hasMatch(inner[i + 1])) {
+            oct += inner[++i];
+          }
+          buf.writeCharCode(int.parse(oct, radix: 8));
+        } else {
+          buf.write(switch (n) {
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            '(' => '(',
+            ')' => ')',
+            r'\' => r'\',
+            _ => n,
+          });
+        }
       } else {
         buf.write(ch);
       }
