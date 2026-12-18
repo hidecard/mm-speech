@@ -15,6 +15,8 @@ import 'package:mm_speech/ui/dictate_screen.dart';
 import 'package:mm_speech/ui/history_screen.dart';
 import 'package:mm_speech/ui/home_screen.dart';
 import 'package:mm_speech/ui/models_screen.dart';
+import 'package:mm_speech/ui/projects_screen.dart';
+import 'package:mm_speech/ui/reader_screen.dart';
 import 'package:mm_speech/ui/speak_screen.dart';
 import 'package:mm_speech/ui/subtitle_studio_screen.dart';
 import 'package:mm_speech/ui/transcribe_screen.dart';
@@ -178,6 +180,26 @@ final _screens = <_Screen>[
     'Models',
     expectText: 'Not installed',
     (e) => ModelsScreen(modelManager: e.manager),
+  ),
+  _Screen(
+    'reader',
+    'Reader',
+    expectText: 'Import PDF / EPUB / TXT',
+    (e) => ReaderScreen(
+      ttsService: e.tts,
+      modelManager: e.manager,
+      historyStore: e.history,
+    ),
+  ),
+  _Screen(
+    'projects',
+    'Projects',
+    expectText: 'Project Workspace',
+    (e) => ProjectsScreen(
+      appDir: e.tmp,
+      historyStore: e.history,
+      modelManager: e.manager,
+    ),
   ),
   _Screen(
     'history',

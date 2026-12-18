@@ -53,7 +53,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Mm Speech'), findsOneWidget);
-    expect(find.text('Myanmar Speech & Voice Studio'), findsOneWidget);
+    expect(find.text('Offline Myanmar Speech & Language Studio'), findsOneWidget);
     expect(find.text('WORKSPACES'), findsOneWidget);
     for (final title in [
       'Dictate',
@@ -61,6 +61,8 @@ void main() {
       'Subtitle Studio',
       'Speak',
       'Translation',
+      'Reader',
+      'Projects',
       'Convert',
     ]) {
       expect(find.text(title), findsOneWidget, reason: title);
@@ -182,6 +184,8 @@ void main() {
     expect(find.text('Not downloaded (0/1)'), findsOneWidget);
 
     // Tapping a status row opens the Models screen.
+    await tester.drag(find.byType(ListView), const Offset(0, -900));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ASR models'));
     await tester.pumpAndSettle();
     expect(find.textContaining('freecoco-a'), findsWidgets);
@@ -194,6 +198,8 @@ void main() {
     final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
     await tester.pumpWidget(testApp(manager, tmp));
     await tester.pump();
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Translation'));
     await tester.pumpAndSettle();
     expect(find.text('Translation · မြန်မာသို့ ပြန်'), findsOneWidget);
