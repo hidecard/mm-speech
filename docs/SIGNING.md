@@ -8,11 +8,11 @@ How to sign the Android, Windows, and macOS builds so users stop hitting
 Every credential below is created and held by the maintainer (Smith) and
 reaches CI only through GitHub Actions secrets.
 
-## Current state (v0.4.0)
+## Current state (v1.1.0)
 
 | Platform | Signed? | What users see today |
 | --- | --- | --- |
-| Android | Debug key only | Installs fine when sideloaded, but it is **not** a real release identity (see the one-time reinstall warning below). |
+| Android | Cached CI debug key (interim) | Updates install over previous builds **as long as the Actions cache entry survives**; still not a real release identity (see below). v1.0.2 → v1.1.0 failed with "Conflicting app signatures" because each CI runner generated a fresh debug key. |
 | Windows | No | SmartScreen: "Windows protected your PC" → *More info* → *Run anyway*. |
 | macOS | No | Gatekeeper blocks first launch; right-click → *Open*, or the `xattr` workaround below. |
 | Linux | n/a | DEB is unsigned; normal for direct-download packages. |
@@ -39,6 +39,45 @@ debug-signed "release".
 | `MM_SPEECH_KEYSTORE_PASSWORD` | Keystore (store) password |
 | `MM_SPEECH_KEY_ALIAS` | Key alias inside the keystore (`mm-speech`) |
 | `MM_SPEECH_KEY_PASSWORD` | Key password |
+
+### Interim: stable CI debug key via Actions cache
+
+Until the release-keystore secrets below exist, the workflow
+(`build-android` job) restores `~/.android/debug.keystore` from the
+Actions cache (`mm-speech-ci-debug-keystore-v1`), generating it once
+on a cache miss and saving it back immediately. Every APK then carries
+the **same** debug signature, so updates install in place and keep
+models/history. The verify step prints the certificate SHA-256
+fingerprint (`apksigner verify --print-certs`) on every run — compare
+it across releases; a change means the key changed.
+
+Limits, honestly:
+
+- **Cache eviction breaks it.** GitHub evicts caches unused for 7 days
+  and under LRU pressure (10 GB per repo). An evicted entry means the
+  next build mints a new key and users hit the signature conflict
+  again. Regular pushes keep it alive; it is not a guarantee.
+- **Seed it from `main` first.** Caches are scoped: a cache created on
+  the default branch is readable by other branches/tags, but one
+  created only on a tag may not be reused by `main`. Push to `main`,
+  check the fingerprint in the log, then tag the release.
+- **One-time uninstall is still unavoidable for the next APK.** The
+  v1.0.2 and v1.1.0 debug keys lived on runners that no longer exist,
+  so the first cached-key build has a third, different signature:
+  uninstall first (models/history lost), then updates work.
+- The debug key's password is the well-known `android`, and anyone
+  with cache access could extract it — acceptable only because it is
+  a debug identity, never a release one.
+
+Options considered and rejected:
+
+| Option | Why not |
+| --- | --- |
+| Commit a shared debug keystore to the repo | Public repo = anyone can sign a malicious APK that Android accepts as an update to Mm Speech. Never. |
+| Deterministic key from a public seed/string in the workflow | Same problem: anyone can regenerate the private key. |
+| Deterministic key from a secret seed | Needs a secret anyway — if a secret exists, store the real keystore in it (below); custom deterministic RSA generation is fragile extra code. |
+| Cache the keystore (chosen, interim) | No key in the repo, stable across runs, but eviction can break it. |
+| Release keystore in GitHub secrets (permanent) | The real fix; needs the maintainer to create the keystore once (next section). |
 
 ### 1. Create the keystore (once, on your own machine)
 
@@ -89,7 +128,7 @@ chat, or in email.
 
 ### 3. One-time cost: current installs must uninstall/reinstall
 
-Every build up to now (v0.3.x, v0.4.0) is **debug-signed**. The first
+Every build up to now (through v1.1.0) is **debug-signed**. The first
 release-signed APK has a different signature, and Android refuses to
 install it over a debug-signed copy ("App not installed" / signature
 mismatch). Plainly:
