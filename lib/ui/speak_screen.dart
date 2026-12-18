@@ -170,6 +170,7 @@ class _SpeakScreenState extends State<SpeakScreen> {
       });
       await _voicePrefs.markRecent(voice.id);
       await player.play(DeviceFileSource(result.wavFile.path));
+      if (mounted) await _showDoneDialog(result);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -182,6 +183,39 @@ class _SpeakScreenState extends State<SpeakScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  /// Completion dialog (Smith request: dialog, not only bottom status).
+  Future<void> _showDoneDialog(TtsResult result) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      icon: const Icon(Icons.check_circle_outline),
+      title: const Text('Done · ပြီးပြီ'),
+      content: Text(
+        'Audio ready · ${formatMs(result.durationMs)}\n'
+        'အသံထုတ်ပြီးပြီ၊ နားထောင်နေပါတယ်။',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            Navigator.of(dialogContext).pop();
+            _exportWav();
+          },
+          child: const Text('Export WAV'),
+        ),
+        TextButton(
+          onPressed: () {
+            Navigator.of(dialogContext).pop();
+            _togglePlay();
+          },
+          child: const Text('Play / Pause'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Close · ပိတ်မယ်'),
+        ),
+      ],
+    ),
+  );
 
   /// Voice comparison: same sentence in every installed voice,
   /// played sequentially (honest: only installed voices).
