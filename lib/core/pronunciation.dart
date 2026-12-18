@@ -50,6 +50,7 @@ class PronunciationAnalysis {
     required this.convertedWords,
     required this.unknownWords,
     required this.hasMyanmar,
+    this.segments = const [],
   });
 
   /// Text exactly as typed.
@@ -69,9 +70,19 @@ class PronunciationAnalysis {
 
   /// Whether the text contains any Myanmar script.
   final bool hasMyanmar;
+  final List<TextSegment> segments;
 
   bool get hasEnglish => englishWords.isNotEmpty;
   bool get changed => reading != original;
+}
+
+enum TextSegmentKind { myanmar, english, number, technical, punctuation, other }
+
+class TextSegment {
+  const TextSegment(this.kind, this.text, this.reading);
+  final TextSegmentKind kind;
+  final String text;
+  final String reading;
 }
 
 /// Default English → Myanmar-phonetic dictionary. Keys are lowercase;
@@ -160,7 +171,6 @@ const Map<String, String> defaultPronunciationDictionary = {
   'mobile': 'မိုဘိုင်း',
   'app': 'အက်ပ်',
   'online': 'အွန်လိုင်း',
-  'offline': 'အော့ဖ်လိုင်း',
   'data': 'ဒေတာ',
   'file': 'ဖိုင်',
   'folder': 'ဖိုလ်ဒါ',
@@ -226,6 +236,31 @@ const Map<String, String> defaultPronunciationDictionary = {
   'welcome': 'ဝဲလ်ကမ်း',
   'name': 'နိမ်း',
   'address': 'အက်ဒရက်စ်',
+  'project': 'ပရောဂျက်',
+  'meeting': 'မီတင်',
+  'deadline': 'ဒက်လိုင်း',
+  'release': 'ရီလိစ်',
+  'feature': 'ဖီချာ',
+  'bugfix': 'ဘဂ်ဖစ်',
+  'frontend': 'ဖရန့်အန်း',
+  'backend': 'ဘက်အန်း',
+  'fullstack': 'ဖူးစတက်',
+  'subtitle': 'စာတန်းထိုး',
+  'transcribe': 'စာထုတ်',
+  'dictate': 'အသံပြော',
+  'studio': 'စတူဒီယို',
+  'workspace': 'လုပ်ငန်းခွင်',
+  'dashboard': 'ဒက်ရှ်ဘုတ်',
+  'export': 'ထုတ်ယူ',
+  'import': 'သွင်းယူ',
+  'settings': 'ဆက်တင်',
+  'offline': 'အော့ဖ်လိုင်း',
+  'mr': 'မစ္စတာ',
+  'mrs': 'မစ္စက်',
+  'dr': 'ဒေါက်တာ',
+  'etc': 'စသည်ဖြင့်',
+  'vs': 'နှင့်',
+  'approx': 'ခန့်မှန်း',
 };
 
 /// Myanmar names of the English letters, for spelling acronyms and
@@ -388,6 +423,9 @@ class PronunciationEngine {
     r'|(?<email>[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})'
     r'|(?<isoDate>\d{4}-\d{1,2}-\d{1,2})'
     r'|(?<dmyDate>\d{1,2}[/-]\d{1,2}[/-]\d{4})'
+    r'|(?<time>\d{1,2}:\d{2}(?::\d{2})?\s?(?:AM|PM|am|pm)?)'
+    r'|(?<version>[vV]\d+(?:\.\d+){1,3})'
+    r'|(?<currency>(?:\$|USD|MMK|Ks\.?)\s?[0-9][0-9,]*(?:\.[0-9]+)?)'
     r'|(?<number>[0-9၀-၉][0-9၀-၉,]*(?:\.[0-9၀-၉]+)?%?)'
     r"|(?<word>[A-Za-z][A-Za-z0-9]*(?:'[A-Za-z]+)?(?:-[A-Za-z][A-Za-z0-9]*)*)",
   );
@@ -419,6 +457,7 @@ class PronunciationEngine {
     final englishWords = <String>[];
     final converted = <String>[];
     final unknown = <String>[];
+    final segments = <TextSegment>[];
     void note(List<String> list, String word) {
       if (!list.contains(word)) list.add(word);
     }
@@ -438,6 +477,7 @@ class PronunciationEngine {
         convertedWords: const [],
         unknownWords: unknown,
         hasMyanmar: _myanmarPattern.hasMatch(text),
+        segments: _segmentPlain(text),
       );
     }
 
@@ -445,10 +485,27 @@ class PronunciationEngine {
     final out = StringBuffer();
     var cursor = 0;
     for (final match in _tokenPattern.allMatches(text)) {
-      out.write(text.substring(cursor, match.start));
+      final gap = text.substring(cursor, match.start);
+      if (gap.isNotEmpty) {
+        // Boundary spacing: Myanmar glued to converted English
+        // (Reactနဲ့ / ဒီနေ့React) needs a pause for TTS.
+        final needsSpace =
+            gap.trim().isNotEmpty &&
+            _myanmarPattern.hasMatch(gap[0]) &&
+            !'။၊'.contains(gap[0]) &&
+            out.isNotEmpty &&
+            !out.toString().endsWith(' ') &&
+            !out.toString().endsWith('\n');
+        if (needsSpace) out.write(' ');
+        out.write(gap);
+        segments.addAll(_segmentPlain(gap));
+      }
       cursor = match.end;
       final token = match.group(0)!;
 
+      final time = match.namedGroup('time');
+      final version = match.namedGroup('version');
+      final currency = match.namedGroup('currency');
       final url = match.namedGroup('url');
       final email = match.namedGroup('email');
       final isoDate = match.namedGroup('isoDate');
@@ -456,31 +513,72 @@ class PronunciationEngine {
       final number = match.namedGroup('number');
       final word = match.namedGroup('word');
 
-      if (url != null && normalize) {
-        out.write(_urlReading(url, custom));
+      String reading;
+      TextSegmentKind kind;
+      if (time != null && normalize) {
+        reading = _timeReading(time);
+        kind = TextSegmentKind.number;
+      } else if (version != null && normalize) {
+        reading = _versionReading(version);
+        kind = TextSegmentKind.technical;
+      } else if (currency != null && normalize) {
+        reading = _currencyReading(currency);
+        kind = TextSegmentKind.number;
+      } else if (url != null && normalize) {
+        reading = _urlReading(url, custom);
+        kind = TextSegmentKind.technical;
       } else if (email != null && normalize) {
-        out.write(_emailReading(email, custom));
+        reading = _emailReading(email, custom);
+        kind = TextSegmentKind.technical;
       } else if ((isoDate != null || dmyDate != null) && normalize) {
-        out.write(_dateReading(token) ?? token);
+        reading = _dateReading(token) ?? token;
+        kind = TextSegmentKind.number;
       } else if (number != null && normalize) {
-        out.write(_numberReading(token));
+        reading = _numberReading(token);
+        kind = TextSegmentKind.number;
       } else if (word != null) {
         note(englishWords, word);
-        final reading = _wordReading(word, mode, custom);
-        if (reading == null) {
+        final r = _wordReading(word, mode, custom);
+        kind =
+            defaultPronunciationDictionary.containsKey(word.toLowerCase()) ||
+                custom.containsKey(word.toLowerCase())
+            ? TextSegmentKind.technical
+            : TextSegmentKind.english;
+        if (r == null) {
           note(unknown, word);
-          out.write(word);
+          reading = word;
         } else {
           note(converted, word);
-          out.write(reading);
+          reading = r;
         }
       } else {
-        // A URL/e-mail/date/number in Custom mode: only custom words
-        // apply, and these tokens are not plain words — keep verbatim.
-        out.write(token);
+        reading = token;
+        kind = TextSegmentKind.other;
       }
+      // Space before converted token glued to Myanmar, and after it
+      // when Myanmar follows immediately.
+      final before = out.toString();
+      if (before.isNotEmpty &&
+          !before.endsWith(' ') &&
+          !before.endsWith('\n') &&
+          _myanmarPattern.hasMatch(before[before.length - 1]) &&
+          reading != token) {
+        out.write(' ');
+      }
+      out.write(reading);
+      final rest = text.substring(match.end);
+      if (rest.isNotEmpty &&
+          _myanmarPattern.hasMatch(rest[0]) &&
+          !'။၊'.contains(rest[0]) &&
+          reading != token &&
+          !reading.endsWith(' ')) {
+        out.write(' ');
+      }
+      segments.add(TextSegment(kind, token, reading));
     }
-    out.write(text.substring(cursor));
+    final tail = text.substring(cursor);
+    out.write(tail);
+    if (tail.isNotEmpty) segments.addAll(_segmentPlain(tail));
 
     return PronunciationAnalysis(
       original: text,
@@ -489,7 +587,70 @@ class PronunciationEngine {
       convertedWords: converted,
       unknownWords: unknown,
       hasMyanmar: _myanmarPattern.hasMatch(text),
+      segments: segments,
     );
+  }
+
+  List<TextSegment> _segmentPlain(String text) {
+    final out = <TextSegment>[];
+    final buf = StringBuffer();
+    TextSegmentKind? cur;
+    void flush() {
+      if (buf.isNotEmpty && cur != null) {
+        out.add(TextSegment(cur, buf.toString(), buf.toString()));
+        buf.clear();
+      }
+    }
+
+    for (final ch in text.split('')) {
+      final k = _myanmarPattern.hasMatch(ch)
+          ? TextSegmentKind.myanmar
+          : RegExp(r'[\s။၊,.!?;:]').hasMatch(ch)
+          ? TextSegmentKind.punctuation
+          : TextSegmentKind.other;
+      if (cur != null && k != cur) flush();
+      cur = k;
+      buf.write(ch);
+    }
+    flush();
+    return out;
+  }
+
+  /// Public segmentation (normalization → detection → segments).
+  List<TextSegment> segment(
+    String text, {
+    PronunciationMode mode = PronunciationMode.auto,
+    Map<String, String> customDictionary = const {},
+  }) => analyze(text, mode: mode, customDictionary: customDictionary).segments;
+
+  String _timeReading(String t) {
+    final m = RegExp(
+      r'^(\d{1,2}):(\d{2})(?::(\d{2}))?\s?(AM|PM|am|pm)?$',
+    ).firstMatch(t.trim());
+    if (m == null) return t;
+    final h = int.parse(m.group(1)!);
+    final min = int.parse(m.group(2)!);
+    if (h > 23 || min > 59) return t;
+    final suffix = m.group(4);
+    final period = suffix == null
+        ? ''
+        : (suffix.toLowerCase() == 'am' ? 'မနက် ' : 'ညနေ ');
+    final hour = suffix != null && h > 12 ? h - 12 : h;
+    return '$period${myanmarNumberReading(hour)} နာရီ${min == 0 ? '' : ' ${myanmarNumberReading(min)} မိနစ်'}';
+  }
+
+  String _versionReading(String v) =>
+      'ဗားရှင်း ${v.substring(1).split('.').map((p) => myanmarNumberReading(int.tryParse(p) ?? 0)).join(' ဒသမ ')}';
+
+  String _currencyReading(String c) {
+    final m = RegExp(
+      r'^(\$|USD|MMK|Ks\.?)\s?([0-9,]+(?:\.[0-9]+)?)$',
+    ).firstMatch(c.trim());
+    if (m == null) return c;
+    final unit = (m.group(1) == r'$' || m.group(1) == 'USD')
+        ? 'ဒေါ်လာ'
+        : 'ကျပ်';
+    return '${myanmarDecimalReading(m.group(2)!)} $unit';
   }
 
   /// Reading for one English word, or null to leave it unchanged.
@@ -549,6 +710,25 @@ class PronunciationEngine {
       }).toList();
       if (any) return readings.join('-');
       return null;
+    }
+
+    // CamelCase compound: ReactProject / OpenAIChat → split parts.
+    if (RegExp(r'[a-z][A-Z]').hasMatch(word)) {
+      final parts = word
+          .replaceAllMapped(
+            RegExp(r'(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])'),
+            (_) => ' ',
+          )
+          .split(' ');
+      if (parts.length > 1) {
+        var any = false;
+        final readings = parts.map((part) {
+          final r = _wordReading(part, mode, custom);
+          if (r != null) any = true;
+          return r ?? part;
+        }).toList();
+        if (any) return readings.join(' ');
+      }
     }
 
     // Myanmar Phonetic mode spells unknown acronyms letter by letter.

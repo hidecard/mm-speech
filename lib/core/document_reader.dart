@@ -1,0 +1,528 @@
+/// Pure-Dart document text extraction: PDF (FlateDecode streams,
+/// Tj/TJ operators, ToUnicode CMaps), EPUB (ZIP + XHTML strip) and
+/// TXT/MD. No new dependency, fully offline.
+///
+/// Honest limits: encrypted PDFs, scanned/image-only PDFs (no text
+/// layer — needs OCR, not bundled), Type3/CID fonts without a
+/// ToUnicode map, and object streams (/ObjStm, PDF 1.5+) may yield
+/// partial or no text. Callers must surface [DocumentText.needsOcr]
+/// instead of pretending success.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+class DocumentPage {
+  const DocumentPage(this.number, this.text);
+  final int number; // 1-based
+  final String text;
+}
+
+class DocumentText {
+  const DocumentText({
+    required this.title,
+    required this.pages,
+    required this.format,
+    this.needsOcr = false,
+    this.warning,
+  });
+  final String title;
+  final List<DocumentPage> pages;
+  final String format; // pdf | epub | txt
+  final bool needsOcr;
+  final String? warning;
+  String get fullText => pages.map((p) => p.text).join('\n\n');
+  int get charCount => fullText.length;
+}
+
+/// OCR architecture gate: no local OCR engine is bundled yet, so
+/// scanned PDFs are detected and reported, never silently empty.
+/// A future on-device OCR pack plugs in here.
+abstract class OcrEngine {
+  bool get available;
+  Future<String> recognizePage(Uint8List imageBytes);
+}
+
+class NoOcrEngine implements OcrEngine {
+  const NoOcrEngine();
+  @override
+  bool get available => false;
+  @override
+  Future<String> recognizePage(Uint8List imageBytes) => throw StateError(
+    'OCR is not available in this build. '
+    'This PDF appears scanned (no text layer). '
+    'Use a text-based PDF, or wait for the OCR model pack.',
+  );
+}
+
+DocumentText extractDocument(String fileName, Uint8List bytes) {
+  final lower = fileName.toLowerCase();
+  if (lower.endsWith('.pdf')) return extractPdf(fileName, bytes);
+  if (lower.endsWith('.epub')) return extractEpub(fileName, bytes);
+  if (lower.endsWith('.txt') || lower.endsWith('.md')) {
+    final text = utf8.decode(bytes, allowMalformed: true);
+    return DocumentText(title: fileName, format: 'txt', pages: _paginate(text));
+  }
+  throw const FormatException('Supported: PDF, EPUB, TXT, MD');
+}
+
+List<DocumentPage> _paginate(String text, {int charsPerPage = 3000}) {
+  if (text.trim().isEmpty) return const [DocumentPage(1, '')];
+  final pages = <DocumentPage>[];
+  var start = 0;
+  while (start < text.length) {
+    var end = (start + charsPerPage).clamp(0, text.length);
+    if (end < text.length) {
+      final nl = text.lastIndexOf('\n', end);
+      if (nl > start + 500) end = nl;
+    }
+    pages.add(
+      DocumentPage(pages.length + 1, text.substring(start, end).trim()),
+    );
+    start = end;
+  }
+  return pages;
+}
+
+// ---------------- PDF ----------------
+
+DocumentText extractPdf(String fileName, Uint8List bytes) {
+  final raw = latin1.decode(bytes, allowInvalid: true);
+  if (!raw.startsWith('%PDF')) {
+    throw const FormatException('Not a PDF file');
+  }
+  if (raw.contains('/Encrypt')) {
+    return DocumentText(
+      title: fileName,
+      format: 'pdf',
+      pages: const [],
+      warning: 'Encrypted/password PDF is not supported.',
+    );
+  }
+  // Objects: "N G obj ... endobj"
+  final objects = <int, String>{};
+  final objRe = RegExp(r'(\d+)\s+\d+\s+obj\b(.*?)\bendobj', dotAll: true);
+  for (final m in objRe.allMatches(raw)) {
+    objects[int.parse(m.group(1)!)] = m.group(2)!;
+  }
+  // ToUnicode maps per font object.
+  final toUnicode = <int, Map<int, String>>{};
+  objects.forEach((id, body) {
+    if (body.contains('beginbfchar') || body.contains('beginbfrange')) {
+      toUnicode[id] = _parseCMap(_streamText(body, bytes, raw) ?? body);
+    }
+  });
+  // Font resource name -> ToUnicode map (via /Fxx N 0 R + /ToUnicode M 0 R)
+  final fontMaps = <String, Map<int, String>>{};
+  final fontRefRe = RegExp(r'/(F\w+)\s+(\d+)\s+\d+\s+R');
+  for (final m in fontRefRe.allMatches(raw)) {
+    final fontObj = objects[int.parse(m.group(2)!)] ?? '';
+    final tu = RegExp(r'/ToUnicode\s+(\d+)\s+\d+\s+R').firstMatch(fontObj);
+    if (tu != null) {
+      final map = toUnicode[int.parse(tu.group(1)!)];
+      if (map != null) fontMaps[m.group(1)!] = map;
+    }
+  }
+  // Page order from /Kids [...] when present.
+  final pageIds = <int>[];
+  final kids = RegExp(r'/Kids\s*\[([^\]]*)\]').firstMatch(raw);
+  if (kids != null) {
+    for (final m in RegExp(r'(\d+)\s+\d+\s+R').allMatches(kids.group(1)!)) {
+      pageIds.add(int.parse(m.group(1)!));
+    }
+  }
+  final pages = <DocumentPage>[];
+  void addPage(String content) {
+    final text = _pdfContentText(content, fontMaps).trim();
+    pages.add(DocumentPage(pages.length + 1, text));
+  }
+
+  if (pageIds.isNotEmpty) {
+    for (final id in pageIds) {
+      final body = objects[id] ?? '';
+      final contents = RegExp(r'/Contents\s+(\d+)\s+\d+\s+R').firstMatch(body);
+      final arrayContents = RegExp(
+        r'/Contents\s*\[([^\]]*)\]',
+      ).firstMatch(body);
+      final buf = StringBuffer();
+      if (contents != null) {
+        buf.write(
+          _streamText(
+                objects[int.parse(contents.group(1)!)] ?? '',
+                bytes,
+                raw,
+              ) ??
+              '',
+        );
+      } else if (arrayContents != null) {
+        for (final m in RegExp(
+          r'(\d+)\s+\d+\s+R',
+        ).allMatches(arrayContents.group(1)!)) {
+          buf.write(
+            _streamText(objects[int.parse(m.group(1)!)] ?? '', bytes, raw) ??
+                '',
+          );
+        }
+      } else {
+        buf.write(_streamText(body, bytes, raw) ?? '');
+      }
+      addPage(buf.toString());
+    }
+  } else {
+    // Fallback: every text-bearing stream in file order.
+    for (final body in objects.values) {
+      final content = _streamText(body, bytes, raw);
+      if (content != null &&
+          (content.contains('Tj') || content.contains('TJ'))) {
+        addPage(content);
+      }
+    }
+  }
+  final totalChars = pages.fold<int>(0, (a, p) => a + p.text.trim().length);
+  final hasImages =
+      raw.contains('/Subtype /Image') || raw.contains('/Subtype/Image');
+  return DocumentText(
+    title: fileName,
+    format: 'pdf',
+    pages: pages,
+    needsOcr: totalChars < 20 && hasImages,
+    warning: totalChars < 20
+        ? (hasImages
+              ? 'No text layer found — this looks like a scanned PDF. '
+                    'OCR is not bundled in this build.'
+              : 'No extractable text found (unsupported font/object '
+                    'stream encoding may be the cause).')
+        : null,
+  );
+}
+
+/// Decoded stream body of an object, or null. Handles FlateDecode.
+String? _streamText(String body, Uint8List bytes, String raw) {
+  final start = body.indexOf('stream');
+  if (start < 0) return null;
+  var dataStart = start + 6;
+  if (dataStart < body.length && body[dataStart] == '\r') dataStart++;
+  if (dataStart < body.length && body[dataStart] == '\n') dataStart++;
+  final end = body.indexOf('endstream', dataStart);
+  if (end < 0) return null;
+  final dict = body.substring(0, start);
+  final data = latin1.encode(body.substring(dataStart, end).trimRight());
+  // latin1 round-trip preserves bytes 0-255.
+  if (dict.contains('FlateDecode')) {
+    try {
+      return latin1.decode(ZLibDecoder().convert(data), allowInvalid: true);
+    } catch (_) {
+      try {
+        return latin1.decode(
+          ZLibDecoder(raw: true).convert(data),
+          allowInvalid: true,
+        );
+      } catch (_) {
+        return null;
+      }
+    }
+  }
+  if (dict.contains('/Image') ||
+      dict.contains('DCTDecode') ||
+      dict.contains('JPXDecode') ||
+      dict.contains('CCITTFaxDecode')) {
+    return null;
+  }
+  return body.substring(dataStart, end);
+}
+
+Map<int, String> _parseCMap(String cmap) {
+  final map = <int, String>{};
+  String decodeHex(String hex) {
+    final units = <int>[];
+    for (var i = 0; i + 4 <= hex.length; i += 4) {
+      units.add(int.parse(hex.substring(i, i + 4), radix: 16));
+    }
+    if (units.isEmpty && hex.length == 2) {
+      units.add(int.parse(hex, radix: 16));
+    }
+    return String.fromCharCodes(units);
+  }
+
+  for (final m in RegExp(
+    r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>',
+  ).allMatches(cmap)) {
+    // bfchar pairs; bfrange handled below (3-token lines overwrite).
+    map[int.parse(m.group(1)!, radix: 16)] = decodeHex(m.group(2)!);
+  }
+  for (final m in RegExp(
+    r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>',
+  ).allMatches(cmap)) {
+    final from = int.parse(m.group(1)!, radix: 16);
+    final to = int.parse(m.group(2)!, radix: 16);
+    final dst = int.parse(m.group(3)!, radix: 16);
+    if (to - from >= 0 && to - from < 4096) {
+      for (var c = from; c <= to; c++) {
+        map[c] = String.fromCharCode(dst + (c - from));
+      }
+    }
+  }
+  return map;
+}
+
+String _pdfContentText(String content, Map<String, Map<int, String>> fontMaps) {
+  final out = StringBuffer();
+  Map<int, String>? currentMap;
+  // Tokenize: font select, literal strings, hex strings, TJ arrays,
+  // text-positioning operators.
+  final tokenRe = RegExp(
+    r'/(F\w+)\s+[\d.]+\s+Tf'
+    r'|\((?:\\.|[^\\()])*\)\s*Tj'
+    r'|<([0-9A-Fa-f\s]+)>\s*Tj'
+    r'|\[(.*?)\]\s*TJ'
+    r"|(')"
+    r'|(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+T[dD]'
+    r'|(T\*)',
+    dotAll: true,
+  );
+  String decodeLiteral(String s) {
+    final inner = s.substring(1, s.length - 1);
+    final buf = StringBuffer();
+    for (var i = 0; i < inner.length; i++) {
+      final ch = inner[i];
+      if (ch == r'\' && i + 1 < inner.length) {
+        final n = inner[++i];
+        buf.write(switch (n) {
+          'n' => '\n',
+          'r' => '\r',
+          't' => '\t',
+          '(' => '(',
+          ')' => ')',
+          r'\' => r'\',
+          _ => n,
+        });
+      } else {
+        buf.write(ch);
+      }
+    }
+    return _applyMap(buf.toString(), currentMap);
+  }
+
+  String decodeHexStr(String hex) {
+    final clean = hex.replaceAll(RegExp(r'\s'), '');
+    if (currentMap != null && clean.length % 4 == 0 && clean.length >= 4) {
+      final buf = StringBuffer();
+      for (var i = 0; i < clean.length; i += 4) {
+        final code = int.parse(clean.substring(i, i + 4), radix: 16);
+        buf.write(currentMap[code] ?? '');
+      }
+      return buf.toString();
+    }
+    final units = <int>[];
+    for (var i = 0; i + 2 <= clean.length; i += 2) {
+      units.add(int.parse(clean.substring(i, i + 2), radix: 16));
+    }
+    return _applyMap(String.fromCharCodes(units), currentMap);
+  }
+
+  for (final m in tokenRe.allMatches(content)) {
+    final token = m.group(0)!;
+    if (m.group(1) != null) {
+      currentMap = fontMaps[m.group(1)!];
+    } else if (token.endsWith('Tj') && token.startsWith('(')) {
+      out.write(decodeLiteral(token.substring(0, token.length - 2).trim()));
+    } else if (m.group(2) != null) {
+      out.write(decodeHexStr(m.group(2)!));
+    } else if (m.group(3) != null) {
+      // TJ array: strings + kerning numbers (large negative = space).
+      final arr = m.group(3)!;
+      for (final part in RegExp(
+        r'\((?:\\.|[^\\()])*\)|<([0-9A-Fa-f\s]+)>|(-?\d+(?:\.\d+)?)',
+      ).allMatches(arr)) {
+        final t = part.group(0)!;
+        if (t.startsWith('(')) {
+          out.write(decodeLiteral(t));
+        } else if (part.group(1) != null) {
+          out.write(decodeHexStr(part.group(1)!));
+        } else if (part.group(2) != null) {
+          final kern = double.tryParse(part.group(2)!) ?? 0;
+          if (kern < -120) out.write(' ');
+        }
+      }
+    } else if (m.group(4) != null || m.group(7) != null) {
+      out.write('\n');
+    } else if (m.group(5) != null) {
+      final dy = double.tryParse(m.group(6)!) ?? 0;
+      if (dy.abs() > 2) out.write('\n');
+    }
+  }
+  return out
+      .toString()
+      .replaceAll(RegExp(r'[ \t]+'), ' ')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n');
+}
+
+String _applyMap(String text, Map<int, String>? map) {
+  if (map == null || map.isEmpty) return text;
+  // Two-byte codes packed in latin1 chars (CID fonts without hex).
+  if (text.length >= 2 &&
+      text.length.isEven &&
+      text.codeUnits.every((c) => c < 256)) {
+    final buf = StringBuffer();
+    var mapped = 0;
+    for (var i = 0; i < text.length; i += 2) {
+      final code = (text.codeUnitAt(i) << 8) | text.codeUnitAt(i + 1);
+      final hit = map[code];
+      if (hit != null) mapped++;
+      buf.write(hit ?? '');
+    }
+    if (mapped > 0) return buf.toString();
+  }
+  return text.split('').map((c) => map[c.codeUnitAt(0)] ?? c).join();
+}
+
+// ---------------- EPUB (ZIP) ----------------
+
+DocumentText extractEpub(String fileName, Uint8List bytes) {
+  final entries = _unzip(bytes);
+  final chapters =
+      entries.entries
+          .where(
+            (e) =>
+                e.key.toLowerCase().endsWith('.xhtml') ||
+                e.key.toLowerCase().endsWith('.html') ||
+                e.key.toLowerCase().endsWith('.htm'),
+          )
+          .toList()
+        ..sort((a, b) => a.key.compareTo(b.key));
+  if (chapters.isEmpty) {
+    throw const FormatException('EPUB has no readable chapters');
+  }
+  final pages = <DocumentPage>[];
+  for (final ch in chapters) {
+    final html = utf8.decode(ch.value, allowMalformed: true);
+    final text = _stripHtml(html).trim();
+    if (text.isNotEmpty) pages.add(DocumentPage(pages.length + 1, text));
+  }
+  return DocumentText(title: fileName, format: 'epub', pages: pages);
+}
+
+String _stripHtml(String html) {
+  var text = html
+      .replaceAll(
+        RegExp(r'<script.*?</script>', dotAll: true, caseSensitive: false),
+        '',
+      )
+      .replaceAll(
+        RegExp(r'<style.*?</style>', dotAll: true, caseSensitive: false),
+        '',
+      )
+      .replaceAll(
+        RegExp(r'</(p|div|h[1-6]|li|tr)>', caseSensitive: false),
+        '\n',
+      )
+      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+      .replaceAll(RegExp(r'<[^>]+>'), '');
+  const entities = {
+    '&amp;': '&',
+    '&lt;': '<',
+    '&gt;': '>',
+    '&quot;': '"',
+    '&apos;': "'",
+    '&nbsp;': ' ',
+  };
+  entities.forEach((k, v) => text = text.replaceAll(k, v));
+  text = text.replaceAllMapped(
+    RegExp(r'&#(\d+);'),
+    (m) => String.fromCharCode(int.parse(m.group(1)!)),
+  );
+  return text
+      .replaceAll(RegExp(r'[ \t]+'), ' ')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n');
+}
+
+/// Minimal ZIP reader (stored + deflate), central-directory based.
+Map<String, Uint8List> _unzip(Uint8List bytes) {
+  final data = ByteData.sublistView(bytes);
+  // Find End Of Central Directory.
+  var eocd = -1;
+  for (var i = bytes.length - 22; i >= 0 && i > bytes.length - 66000; i--) {
+    if (data.getUint32(i, Endian.little) == 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw const FormatException('Not a ZIP/EPUB file');
+  final count = data.getUint16(eocd + 10, Endian.little);
+  var offset = data.getUint32(eocd + 16, Endian.little);
+  final out = <String, Uint8List>{};
+  for (var n = 0; n < count; n++) {
+    if (data.getUint32(offset, Endian.little) != 0x02014b50) break;
+    final method = data.getUint16(offset + 10, Endian.little);
+    final compSize = data.getUint32(offset + 20, Endian.little);
+    final nameLen = data.getUint16(offset + 28, Endian.little);
+    final extraLen = data.getUint16(offset + 30, Endian.little);
+    final commentLen = data.getUint16(offset + 32, Endian.little);
+    final localOffset = data.getUint32(offset + 42, Endian.little);
+    final name = utf8.decode(
+      bytes.sublist(offset + 46, offset + 46 + nameLen),
+      allowMalformed: true,
+    );
+    // Local header: skip name/extra to reach data.
+    final lNameLen = data.getUint16(localOffset + 26, Endian.little);
+    final lExtraLen = data.getUint16(localOffset + 28, Endian.little);
+    final dataStart = localOffset + 30 + lNameLen + lExtraLen;
+    final comp = bytes.sublist(dataStart, dataStart + compSize);
+    try {
+      out[name] = method == 0
+          ? Uint8List.fromList(comp)
+          : Uint8List.fromList(ZLibDecoder(raw: true).convert(comp));
+    } catch (_) {
+      // Skip unreadable entry; other chapters may still work.
+    }
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+  return out;
+}
+
+/// Reader bookmark/history record (local JSON via platform_tools
+/// RecoveryStore pattern; kept here as plain data).
+class ReaderBookmark {
+  const ReaderBookmark({
+    required this.fileName,
+    required this.page,
+    required this.charOffset,
+    required this.updatedAtMs,
+  });
+  final String fileName;
+  final int page;
+  final int charOffset;
+  final int updatedAtMs;
+  Map<String, dynamic> toJson() => {
+    'fileName': fileName,
+    'page': page,
+    'charOffset': charOffset,
+    'updatedAtMs': updatedAtMs,
+  };
+  factory ReaderBookmark.fromJson(Map<String, dynamic> j) => ReaderBookmark(
+    fileName: j['fileName'] is String ? j['fileName'] as String : '',
+    page: j['page'] is num ? (j['page'] as num).toInt() : 1,
+    charOffset: j['charOffset'] is num ? (j['charOffset'] as num).toInt() : 0,
+    updatedAtMs: j['updatedAtMs'] is num
+        ? (j['updatedAtMs'] as num).toInt()
+        : 0,
+  );
+}
+
+/// Sentence-ish chunks for read-aloud highlighting.
+List<String> readerChunks(String text, {int limit = 220}) {
+  final chunks = <String>[];
+  for (final para in text.split(RegExp(r'\n+'))) {
+    var rest = para.trim();
+    while (rest.length > limit) {
+      var cut = rest.lastIndexOf(RegExp(r'[။.!?]\s'), limit);
+      if (cut < limit ~/ 3) cut = rest.lastIndexOf(' ', limit);
+      if (cut < 1) cut = limit;
+      chunks.add(rest.substring(0, cut + 1).trim());
+      rest = rest.substring(cut + 1).trim();
+    }
+    if (rest.isNotEmpty) chunks.add(rest);
+  }
+  return chunks.where((c) => c.isNotEmpty).toList();
+}

@@ -18,6 +18,9 @@ class SubtitleStyle {
     this.position = SubtitlePosition.bottom,
     this.alignment = SubtitleAlignment.center,
     this.bold = false,
+    this.outlineWidth = 1,
+    this.shadowDepth = 0,
+    this.fontFamily = 'Noto Sans Myanmar',
   });
 
   /// ASS Fontsize units (PlayResY 288 baseline in export).
@@ -32,6 +35,9 @@ class SubtitleStyle {
   final SubtitlePosition position;
   final SubtitleAlignment alignment;
   final bool bold;
+  final double outlineWidth;
+  final double shadowDepth;
+  final String fontFamily;
 
   SubtitleStyle copyWith({
     double? fontSize,
@@ -41,6 +47,9 @@ class SubtitleStyle {
     SubtitlePosition? position,
     SubtitleAlignment? alignment,
     bool? bold,
+    double? outlineWidth,
+    double? shadowDepth,
+    String? fontFamily,
   }) => SubtitleStyle(
     fontSize: fontSize ?? this.fontSize,
     textColor: textColor ?? this.textColor,
@@ -49,6 +58,9 @@ class SubtitleStyle {
     position: position ?? this.position,
     alignment: alignment ?? this.alignment,
     bold: bold ?? this.bold,
+    outlineWidth: outlineWidth ?? this.outlineWidth,
+    shadowDepth: shadowDepth ?? this.shadowDepth,
+    fontFamily: fontFamily ?? this.fontFamily,
   );
 
   /// ASS alignment numpad value (1-9).
@@ -78,10 +90,10 @@ class SubtitleStyle {
 
   /// libass force_style value for FFmpeg burn-in.
   String get forceStyle =>
-      'FontName=Noto Sans Myanmar,FontSize=${fontSize.round()},'
+      'FontName=$fontFamily,FontSize=${fontSize.round()},'
       'PrimaryColour=${assColor(textColor)},'
       'BackColour=${assColor(backgroundColor, opacity: backgroundOpacity)},'
-      'BorderStyle=3,Outline=1,Shadow=0,'
+      'BorderStyle=3,Outline=${outlineWidth.round()},Shadow=${shadowDepth.round()},'
       'Alignment=$assAlignment,Bold=${bold ? -1 : 0}';
 }
 
@@ -186,12 +198,12 @@ String makeAssText(List<HistorySegment> segments, SubtitleStyle style) {
       'Alignment, MarginL, MarginR, MarginV, Encoding',
     )
     ..writeln(
-      'Style: Default,Noto Sans Myanmar,${(style.fontSize * 2.5).round()},'
+      'Style: Default,${style.fontFamily},${(style.fontSize * 2.5).round()},'
       '${SubtitleStyle.assColor(style.textColor)},'
       '${SubtitleStyle.assColor(style.textColor)},'
       '&H00000000,'
       '${SubtitleStyle.assColor(style.backgroundColor, opacity: style.backgroundOpacity)},'
-      '${style.bold ? -1 : 0},0,0,0,100,100,0,0,3,2,0,'
+      '${style.bold ? -1 : 0},0,0,0,100,100,0,0,3,${style.outlineWidth.round()},${style.shadowDepth.round()},'
       '${style.assAlignment},40,40,40,1',
     )
     ..writeln()
@@ -308,4 +320,51 @@ String formatTimeMs(int ms) {
   return '${m.toString().padLeft(2, '0')}:'
       '${s.toString().padLeft(2, '0')}.'
       '${milli.toString().padLeft(3, '0')}';
+}
+
+/// Dual subtitles: original line + Myanmar line in one cue, paired
+/// by index (same timing track). Missing side is omitted, never faked.
+List<HistorySegment> dualSegments(
+  List<HistorySegment> original,
+  List<HistorySegment> myanmar,
+) {
+  final base = myanmar.isNotEmpty ? myanmar : original;
+  return [
+    for (var i = 0; i < base.length; i++)
+      HistorySegment(
+        startMs: base[i].startMs,
+        endMs: base[i].endMs,
+        text: [
+          if (i < original.length && original[i].text.trim().isNotEmpty)
+            original[i].text.trim(),
+          if (i < myanmar.length &&
+              myanmar[i].text.trim().isNotEmpty &&
+              (i >= original.length ||
+                  myanmar[i].text.trim() != original[i].text.trim()))
+            myanmar[i].text.trim(),
+        ].join('\n'),
+      ),
+  ];
+}
+
+/// Validation warnings: overlap, too-short, reading speed > 20 cps.
+List<String> validateSegments(List<HistorySegment> segments) {
+  final warnings = <String>[];
+  final list = sortedSegments(segments);
+  for (var i = 0; i < list.length; i++) {
+    final s = list[i];
+    final dur = (s.endMs - s.startMs) / 1000;
+    if (dur <= 0) {
+      warnings.add('Cue ${i + 1}: end not after start');
+    } else if (dur < 0.5) {
+      warnings.add('Cue ${i + 1}: shorter than 0.5s');
+    }
+    else if (s.text.trim().length / dur > 20) {
+      warnings.add('Cue ${i + 1}: reading speed too fast');
+    }
+    if (i + 1 < list.length && list[i + 1].startMs < s.endMs) {
+      warnings.add('Cue ${i + 1}: overlaps next cue');
+    }
+  }
+  return warnings;
 }

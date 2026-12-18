@@ -114,6 +114,41 @@ String applyDictionaryCorrections(
   return result;
 }
 
+/// Myanmar transliterations ASR often emits for English tech terms
+/// → canonical English, so mixed MY+EN dictation keeps React/Laravel.
+/// Only spaced/standalone forms are replaced (Myanmar has no word
+/// spaces; substring replacement would mangle real Myanmar words).
+const Map<String, String> mixedVocabulary = {
+  'ရီအက်': 'React',
+  'လာရာဗဲလ်': 'Laravel',
+  'ဂျာဗားစခရစ်': 'JavaScript',
+  'ပိုင်သွန်': 'Python',
+  'ဖလတ်တာ': 'Flutter',
+  'ပရောဂျက်': 'Project',
+  'ကွန်ပျူတာ': 'Computer',
+  'ဆော့ဖ်ဝဲ': 'Software',
+  'ဒေတာဘေ့စ်': 'Database',
+  'အေပီအိုင်': 'API',
+  'ဂစ်ဟပ်': 'GitHub',
+  'အင်တာနက်': 'Internet',
+  'ဝဘ်ဆိုက်': 'Website',
+  'ဆာဗာ': 'Server',
+  'ဗီဒီယို': 'Video',
+};
+
+String applyMixedVocabulary(String text) {
+  var result = text;
+  final keys = mixedVocabulary.keys.toList()
+    ..sort((a, b) => b.length.compareTo(a.length));
+  for (final k in keys) {
+    result = result.replaceAllMapped(
+      RegExp('(^|\\s)${RegExp.escape(k)}(?=\\s|\$|[။၊?!])'),
+      (m) => '${m.group(1)}${mixedVocabulary[k]}',
+    );
+  }
+  return result;
+}
+
 /// Full dictation pipeline for one transcribed chunk, in order:
 /// corrections first (so a corrected word is not then treated as a
 /// command), then voice commands, then auto punctuation.
@@ -122,8 +157,10 @@ String processDictationChunk(
   Map<String, String> corrections = const {},
   bool voiceCommands = true,
   bool autoPunctuation = true,
+  bool mixedVocabularyEnabled = true,
 }) {
   var result = applyDictionaryCorrections(text.trim(), corrections);
+  if (mixedVocabularyEnabled) result = applyMixedVocabulary(result);
   if (voiceCommands) result = applyVoiceCommands(result);
   if (autoPunctuation) result = applyAutoPunctuation(result);
   return result;
