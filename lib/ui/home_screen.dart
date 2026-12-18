@@ -12,6 +12,8 @@ import 'convert_screen.dart';
 import 'dictate_screen.dart';
 import 'history_screen.dart';
 import 'models_screen.dart';
+import 'projects_screen.dart';
+import 'reader_screen.dart';
 import 'speak_screen.dart';
 import 'subtitle_studio_screen.dart';
 import 'tool_screen.dart';
@@ -94,6 +96,24 @@ const List<ToolInfo> tools = [
         'Audio Tools: trim, merge, split, waveform, volume, speed, '
         'silence removal, normalize, convert WAV/MP3/FLAC/OGG/M4A.',
     icon: Icons.graphic_eq,
+    milestone: null,
+  ),
+  ToolInfo(
+    titleEn: 'Reader',
+    titleMy: 'PDF စာအုပ်ဖတ်',
+    description:
+        'Reader: PDF/EPUB/TXT import, page selection, read aloud '
+        'with Myanmar voice, bookmark, WAV/MP3 export.',
+    icon: Icons.menu_book,
+    milestone: null,
+  ),
+  ToolInfo(
+    titleEn: 'Projects',
+    titleMy: 'စီမံကိန်း + စစ်ဆေး',
+    description:
+        'Project Workspace: projects, export presets, diagnostics, '
+        'recovery and model benchmark info.',
+    icon: Icons.folder_open,
     milestone: null,
   ),
   ToolInfo(
@@ -261,6 +281,18 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       case 'Audio Tools':
         return AudioToolsScreen(asrService: widget.asrService);
+      case 'Reader':
+        return ReaderScreen(
+          ttsService: widget.ttsService,
+          modelManager: widget.modelManager,
+          historyStore: widget.historyStore,
+        );
+      case 'Projects':
+        return ProjectsScreen(
+          appDir: widget.asrService.appDir,
+          historyStore: widget.historyStore,
+          modelManager: widget.modelManager,
+        );
       case 'Convert':
         return ConvertScreen(historyStore: widget.historyStore);
       default:
@@ -378,7 +410,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'Myanmar Speech & Voice Studio',
+                  'Offline Myanmar Speech & Language Studio',
                   style: theme.textTheme.headlineSmall?.copyWith(
                     color: colors.onPrimaryContainer,
                     fontWeight: FontWeight.bold,

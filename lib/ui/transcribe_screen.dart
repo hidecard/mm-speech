@@ -19,6 +19,7 @@ import '../core/translate_service.dart';
 import 'asr_widgets.dart';
 import 'subtitle_studio_screen.dart';
 import '../core/friendly_error.dart';
+import '../core/platform_tools.dart';
 
 class TranscribeScreen extends StatefulWidget {
   const TranscribeScreen({
@@ -51,6 +52,8 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
   AsrResult? _result;
   List<HistorySegment>? _myanmarSegments;
   bool _translating = false;
+  final _findController = TextEditingController();
+  final _replaceController = TextEditingController();
 
   @override
   void initState() {
@@ -465,6 +468,54 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
                       : 'Original transcript · မူရင်းစာ',
                   hintText: 'Transcript ဒီမှာ ထွက်လာမယ်…',
                 ),
+              ),
+              const SizedBox(height: 8),
+              Text(confidenceLabel(null), style: theme.textTheme.bodySmall),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  SizedBox(
+                    width: 180,
+                    child: TextField(
+                      controller: _findController,
+                      decoration: const InputDecoration(
+                        labelText: 'Find in transcript',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 180,
+                    child: TextField(
+                      controller: _replaceController,
+                      decoration: const InputDecoration(
+                        labelText: 'Replace with',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  FilledButton.tonal(
+                    onPressed: _findController.text.isEmpty
+                        ? null
+                        : () {
+                            final (text, count) = replaceInText(
+                              _textController.text,
+                              _findController.text,
+                              _replaceController.text,
+                            );
+                            setState(() {
+                              _textController.text = text;
+                              _status = 'Replaced $count occurrence(s)';
+                            });
+                          },
+                    child: Text(
+                      'Replace all (${countOccurrences(_textController.text, _findController.text)})',
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               TranscriptActions(

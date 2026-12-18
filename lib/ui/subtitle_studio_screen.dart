@@ -119,7 +119,10 @@ class _SubtitleStudioScreenState extends State<SubtitleStudioScreen> {
   }
 
   Future<void> _export(String kind) async {
-    final segments = _active;
+    final segments = kind.startsWith('dual-')
+        ? dualSegments(_segments, _myanmar)
+        : _active;
+    if (kind.startsWith('dual-')) kind = kind.substring(5);
     if (segments.isEmpty) return;
     final content = switch (kind) {
       'srt' => makeSrtText(segments),
@@ -714,6 +717,33 @@ class _SubtitleStudioScreenState extends State<SubtitleStudioScreen> {
             _preset = 'Custom';
           }),
         ),
+        Text('Outline ${_style.outlineWidth.round()}'),
+        Slider(
+          value: _style.outlineWidth,
+          min: 0,
+          max: 5,
+          divisions: 5,
+          onChanged: (v) => setState(() {
+            _style = _style.copyWith(outlineWidth: v);
+            _preset = 'Custom';
+          }),
+        ),
+        Text('Shadow ${_style.shadowDepth.round()}'),
+        Slider(
+          value: _style.shadowDepth,
+          min: 0,
+          max: 5,
+          divisions: 5,
+          onChanged: (v) => setState(() {
+            _style = _style.copyWith(shadowDepth: v);
+            _preset = 'Custom';
+          }),
+        ),
+        if (validateSegments(_active).isNotEmpty)
+          Text(
+            'Validation: ${validateSegments(_active).take(3).join('; ')}',
+            style: theme.textTheme.bodySmall,
+          ),
         const SizedBox(height: 8),
         Text('Export · ထုတ်ရန်', style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
@@ -722,6 +752,19 @@ class _SubtitleStudioScreenState extends State<SubtitleStudioScreen> {
           runSpacing: 8,
           children: [
             for (final kind in ['srt', 'vtt', 'ass', 'txt'])
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.download),
+                label: Text(kind.toUpperCase()),
+                onPressed: _active.isEmpty ? null : () => _export(kind),
+              ),
+            if (_hasDual)
+              for (final kind in ['dual-srt', 'dual-vtt', 'dual-ass'])
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.subtitles),
+                  label: Text('Dual ${kind.substring(5).toUpperCase()}'),
+                  onPressed: () => _export(kind),
+                ),
+            for (final kind in <String>[])
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.download),
                 label: Text(kind.toUpperCase()),

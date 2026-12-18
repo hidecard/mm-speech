@@ -183,6 +183,32 @@ class _SpeakScreenState extends State<SpeakScreen> {
     }
   }
 
+  /// Voice comparison: same sentence in every installed voice,
+  /// played sequentially (honest: only installed voices).
+  Future<void> _compareVoices() async {
+    if (_busy) return;
+    final installed = widget.ttsService.voices
+        .where(widget.ttsService.voiceInstalled)
+        .toList();
+    if (installed.isEmpty) {
+      setState(
+        () => _error = 'No voice downloaded yet · Models မှာ download ပါ',
+      );
+      return;
+    }
+    for (final v in installed) {
+      if (!mounted) return;
+      setState(() {
+        _voice = v;
+        _status = 'Comparing: ${v.name}';
+      });
+      await _previewVoice(v);
+      // Wait roughly for playback of the short preview.
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
+    if (mounted) setState(() => _status = null);
+  }
+
   Future<void> _previewVoice(ModelPack v) async {
     if (_busy || !widget.ttsService.voiceInstalled(v)) return;
     setState(() {
@@ -545,6 +571,12 @@ class _SpeakScreenState extends State<SpeakScreen> {
                         ),
                       ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _compareVoices,
+                  icon: const Icon(Icons.compare),
+                  label: const Text('Compare voices · အသံနှိုင်းယှဉ်'),
                 ),
                 const SizedBox(height: 12),
                 Row(
