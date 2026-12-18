@@ -1,6 +1,6 @@
 [package]
 name = "mm_speech_core"
-version = "1.1.0"
+version = "1.1.1"
 edition = "2021"
 description = "Mm Speech core: freecoco Burmese ASR (ONNX, in-process), VAD chunking, model catalog, SHA-256 verification, subtitle writing, FFmpeg bridge. On-device, no API."
 license = "MIT"
