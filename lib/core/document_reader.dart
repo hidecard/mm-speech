@@ -15,6 +15,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'zawgyi_converter.dart';
+
 class DocumentPage {
   const DocumentPage(this.number, this.text);
   final int number; // 1-based
@@ -201,7 +203,8 @@ DocumentText extractPdf(String fileName, Uint8List bytes) {
   final rawChars = pages.fold<int>(0, (a, p) => a + p.text.trim().length);
   final garbage = pages.fold<int>(0, (a, p) => a + _garbageCount(p.text));
   final cleaned = [
-    for (final p in pages) DocumentPage(p.number, cleanDocumentText(p.text)),
+    for (final p in pages)
+      DocumentPage(p.number, normalizeDocumentText(cleanDocumentText(p.text))),
   ];
   final totalChars = cleaned.fold<int>(0, (a, p) => a + p.text.trim().length);
   final hasImages =
@@ -245,6 +248,42 @@ String cleanDocumentText(String text) => String.fromCharCodes(
             r != 0xFEFF),
   ),
 );
+
+/// Fix common PDF extraction artefacts: Zawgyi-encoded pages ->
+/// Unicode (line-detected, Unicode lines untouched), spaces inserted
+/// before Myanmar combining marks / punctuation removed, wrapped
+/// lines rejoined into paragraphs (blank line = paragraph break).
+String normalizeDocumentText(String text) {
+  var out = normalizeMixedToUnicode(text);
+  // Space before combining marks (vowels/medials/asat/virama) or ။၊
+  out = out.replaceAllMapped(
+    RegExp(r' +([\u102B-\u103E\u104A\u104B])'),
+    (m) => m.group(1)!,
+  );
+  // Rejoin wrapped lines: single newline not after sentence end and
+  // not before a heading-like short line becomes a space.
+  final lines = out.split('\n');
+  final paras = <String>[];
+  var cur = '';
+  for (final raw in lines) {
+    final line = raw.trim();
+    if (line.isEmpty) {
+      if (cur.isNotEmpty) {
+        paras.add(cur);
+        cur = '';
+      }
+      continue;
+    }
+    if (cur.isEmpty) {
+      cur = line;
+      continue;
+    }
+    final endsSentence = RegExp(r'[။.!?:]$').hasMatch(cur);
+    cur = endsSentence ? '$cur\n$line' : '$cur $line';
+  }
+  if (cur.isNotEmpty) paras.add(cur);
+  return paras.join('\n\n').replaceAll(RegExp(r'[ \t]+'), ' ').trim();
+}
 
 int _garbageCount(String text) => text.runes
     .where(
@@ -410,6 +449,16 @@ Map<int, String> _parseCMap(String cmap) {
 
 String _pdfContentText(String content, Map<String, Map<int, String>> fontMaps) {
   final out = StringBuffer();
+  final fragments = <(double, double, String)>[];
+  var curX = 0.0, curY = 0.0;
+  var positioned = false;
+  void emit(String t) {
+    if (t.isEmpty) return;
+    fragments.add((curX, curY, t));
+    out.write(t);
+    curX += t.length * 6;
+  }
+
   Map<int, String>? currentMap;
   // Tokenize: font select, literal strings, hex strings, TJ arrays,
   // text-positioning operators.
@@ -420,7 +469,9 @@ String _pdfContentText(String content, Map<String, Map<int, String>> fontMaps) {
     r'|\[(.*?)\]\s*TJ'
     r"|(')"
     r'|(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+T[dD]'
-    r'|(T\*)',
+    r'|-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+Tm'
+    r'|(T\*)'
+    r'|(BT)',
     dotAll: true,
   );
   String decodeLiteral(String s) {
@@ -478,9 +529,9 @@ String _pdfContentText(String content, Map<String, Map<int, String>> fontMaps) {
     if (m.group(1) != null) {
       currentMap = fontMaps[m.group(1)!];
     } else if (token.endsWith('Tj') && token.startsWith('(')) {
-      out.write(decodeLiteral(token.substring(0, token.length - 2).trim()));
+      emit(decodeLiteral(token.substring(0, token.length - 2).trim()));
     } else if (m.group(2) != null) {
-      out.write(decodeHexStr(m.group(2)!));
+      emit(decodeHexStr(m.group(2)!));
     } else if (m.group(3) != null) {
       // TJ array: strings + kerning numbers (large negative = space).
       final arr = m.group(3)!;
@@ -489,23 +540,56 @@ String _pdfContentText(String content, Map<String, Map<int, String>> fontMaps) {
       ).allMatches(arr)) {
         final t = part.group(0)!;
         if (t.startsWith('(')) {
-          out.write(decodeLiteral(t));
+          emit(decodeLiteral(t));
         } else if (part.group(1) != null) {
-          out.write(decodeHexStr(part.group(1)!));
+          emit(decodeHexStr(part.group(1)!));
         } else if (part.group(2) != null) {
           final kern = double.tryParse(part.group(2)!) ?? 0;
-          if (kern < -120) out.write(' ');
+          if (kern < -120) emit(' ');
         }
       }
-    } else if (m.group(4) != null || m.group(7) != null) {
-      out.write('\n');
+    } else if (m.group(4) != null || m.group(9) != null) {
+      emit('\n');
+      curY -= 12;
+    } else if (m.group(10) != null) {
+      curX = 0;
+      curY = 0;
+    } else if (m.group(7) != null) {
+      positioned = true;
+      curX = double.tryParse(m.group(7)!) ?? curX;
+      curY = double.tryParse(m.group(8)!) ?? curY;
     } else if (m.group(5) != null) {
+      final dx = double.tryParse(m.group(5)!) ?? 0;
       final dy = double.tryParse(m.group(6)!) ?? 0;
-      if (dy.abs() > 2) out.write('\n');
+      if (dy.abs() > 2) {
+        positioned = true;
+        curY += dy;
+        curX = dx;
+        emit('\n');
+      } else {
+        curX += dx;
+      }
     }
   }
-  return out
-      .toString()
+  var assembled = out.toString();
+  if (positioned && fragments.length > 1) {
+    final sorted = [...fragments]
+      ..sort((a, b) {
+        final dy = b.$2.compareTo(a.$2);
+        if ((a.$2 - b.$2).abs() > 2) return dy;
+        return a.$1.compareTo(b.$1);
+      });
+    final buf = StringBuffer();
+    double? lastY;
+    for (final f in sorted) {
+      if (f.$3 == '\n') continue;
+      if (lastY != null && (lastY - f.$2).abs() > 2) buf.write('\n');
+      buf.write(f.$3);
+      lastY = f.$2;
+    }
+    if (buf.toString().trim().isNotEmpty) assembled = buf.toString();
+  }
+  return assembled
       .replaceAll(RegExp(r'[ \t]+'), ' ')
       .replaceAll(RegExp(r'\n{3,}'), '\n\n');
 }
