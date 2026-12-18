@@ -57,6 +57,28 @@ android {
     }
 
     signingConfigs {
+        // Pin the debug config to ~/.android/debug.keystore
+        // explicitly. AGP's implicit debug keystore location depends
+        // on ANDROID_SDK_HOME / ANDROID_USER_HOME / daemon home, so
+        // in CI it did NOT reliably use the Actions-cached keystore
+        // the workflow restores to ~/.android/debug.keystore — each
+        // release could mint a fresh debug key and Android then
+        // refused to update ("Conflicting app signatures").
+        // Conditional on existence: a fresh dev machine without the
+        // file keeps AGP's auto-generated debug key behaviour.
+        getByName("debug") {
+            val debugKeystore =
+                file("${System.getProperty("user.home")}/.android/debug.keystore")
+            if (debugKeystore.exists()) {
+                storeFile = debugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+                logger.lifecycle(
+                    "Mm Speech: debug signing uses $debugKeystore"
+                )
+            }
+        }
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = file(releaseKeystorePath!!)
