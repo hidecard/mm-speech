@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 (Phone bug fixes + stable signing)
+
+- Reader: CID-font PDF garbage detection, control-char stripping, honest OCR-needed gate; default voice picks a downloaded voice.
+- Audio Tools / exports: Android saveFile now passes bytes.
+- Stable CI debug signing via Actions cache so updates install in place (one-time uninstall from older debug keys).
+
 ## 1.1.0 (P0/P1 review + Reader)
 
 - Mixed Myanmar+English TTS: segmentation API, glued-boundary spacing,
