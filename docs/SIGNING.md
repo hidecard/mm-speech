@@ -8,7 +8,7 @@ How to sign the Android, Windows, and macOS builds so users stop hitting
 Every credential below is created and held by the maintainer (Smith) and
 reaches CI only through GitHub Actions secrets.
 
-## Current state (v1.1.0)
+## Current state (v1.1.2)
 
 | Platform | Signed? | What users see today |
 | --- | --- | --- |
