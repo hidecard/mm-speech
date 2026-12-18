@@ -226,6 +226,23 @@ void main() {
       expect(doc.fullText, contains('\u1000\u1001'));
       expect(doc.needsOcr, isFalse);
     });
+    test('PDF fragments sorted by position, not stream order', () {
+      // Second line emitted first in content stream.
+      final pdf = makePdf(
+        'BT /F1 12 Tf 1 0 0 1 50 700 Tm (Second line) Tj '
+        '1 0 0 1 50 720 Tm (First line) Tj ET',
+      );
+      final doc = extractDocument('order.pdf', pdf);
+      expect(
+        doc.fullText.indexOf('First'),
+        lessThan(doc.fullText.indexOf('Second')),
+      );
+    });
+    test('normalizeDocumentText rejoins wrap + fixes spacing', () {
+      final out = normalizeDocumentText('လိပ်က ဖြည်းဖြည်း\nဆက်လျှောက်တယ် ။');
+      expect(out, contains('ဆက်လျှောက်တယ်။'));
+      expect(out.contains('\n'), isFalse);
+    });
     test('cleanDocumentText strips control chars', () {
       expect(cleanDocumentText('a\u0001b\u0008c'), 'abc');
     });
