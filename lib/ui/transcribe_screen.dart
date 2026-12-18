@@ -292,25 +292,25 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
       final srtPath = '${tmp.path}/mm_speech_$stamp.srt';
       await File(srtPath).writeAsString(srt, flush: true);
       final base = _fileName.replaceAll(RegExp(r'\.[^.]+$'), '');
-      final outputPath = await FilePicker.saveFile(
-        dialogTitle: 'Save video with burned subtitles',
-        fileName: '${base}_subtitled.mp4',
-        type: FileType.custom,
-        allowedExtensions: ['mp4'],
-      );
-      if (outputPath == null) {
-        setState(() => _status = '');
-        return;
-      }
+      // Android saveFile needs bytes: burn to temp, then save bytes.
+      final outputPath = '${tmp.path}/mm_speech_${stamp}_subtitled.mp4';
       final encoder = await widget.asrService.burnInSubtitles(
         ffmpeg,
         path,
         srtPath,
         outputPath,
       );
+      final saved = await exportBytesFile(
+        dialogTitle: 'Save video with burned subtitles',
+        fileName: '${base}_subtitled.mp4',
+        bytes: await File(outputPath).readAsBytes(),
+        extensions: const ['mp4'],
+      );
       if (mounted) {
         setState(
-          () => _status = 'Burned-in video saved ($encoder): $outputPath',
+          () => _status = saved == null
+              ? ''
+              : 'Burned-in video saved ($encoder): $saved',
         );
       }
     } catch (e) {

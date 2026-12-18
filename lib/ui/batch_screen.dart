@@ -3,7 +3,7 @@
 /// per file. Sequential on purpose — on-device models are heavy.
 library;
 
-import 'dart:io';
+import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -92,14 +92,13 @@ class _BatchScreenState extends State<BatchScreen> {
   Future<void> _export(BatchItem item, String format) async {
     final content = batchExportText(item, format);
     if (content.trim().isEmpty) return;
-    final path = await FilePicker.saveFile(
+    final path = await exportBytesFile(
       dialogTitle: 'Save ${format.toUpperCase()}',
       fileName: '${item.baseName}.$format',
-      type: FileType.custom,
-      allowedExtensions: [format],
+      bytes: utf8.encode(content),
+      extensions: [format],
     );
     if (path == null) return;
-    await File(path).writeAsString(content, flush: true);
     if (mounted) {
       ScaffoldMessenger.of(
         context,

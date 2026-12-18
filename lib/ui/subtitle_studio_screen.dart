@@ -6,7 +6,6 @@ library;
 
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
@@ -170,16 +169,9 @@ class _SubtitleStudioScreenState extends State<SubtitleStudioScreen> {
           '${tmp.path}/mm_speech_studio_${DateTime.now().millisecondsSinceEpoch}.srt';
       await File(srtPath).writeAsString(makeSrtText(_active), flush: true);
       final base = widget.title.replaceAll(RegExp(r'\.[^.]+$'), '');
-      final outputPath = await FilePicker.saveFile(
-        dialogTitle: 'Save video with burned subtitles',
-        fileName: '${base}_subtitled.mp4',
-        type: FileType.custom,
-        allowedExtensions: ['mp4'],
-      );
-      if (outputPath == null) {
-        setState(() => _status = '');
-        return;
-      }
+      final outputPath =
+          '${tmp.path}/mm_speech_studio_'
+          '${DateTime.now().millisecondsSinceEpoch}_subtitled.mp4';
       final encoder = await widget.asrService.burnInStyled(
         ffmpeg: ffmpeg,
         inputVideo: path,
@@ -192,9 +184,17 @@ class _SubtitleStudioScreenState extends State<SubtitleStudioScreen> {
           if (mounted) setState(() => _exportProgress = p);
         },
       );
+      final saved = await exportBytesFile(
+        dialogTitle: 'Save video with burned subtitles',
+        fileName: '${base}_subtitled.mp4',
+        bytes: await File(outputPath).readAsBytes(),
+        extensions: const ['mp4'],
+      );
       if (mounted) {
         setState(
-          () => _status = 'Burned-in video saved ($encoder): $outputPath',
+          () => _status = saved == null
+              ? ''
+              : 'Burned-in video saved ($encoder): $saved',
         );
       }
     } catch (e) {

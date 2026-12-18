@@ -13,6 +13,8 @@ import 'package:flutter/material.dart';
 import '../core/asr_service.dart';
 import '../core/audio_tools.dart';
 import '../core/friendly_error.dart';
+import 'asr_widgets.dart';
+import 'package:path_provider/path_provider.dart';
 
 class _Op {
   const _Op(this.id, this.label, this.icon, {this.multi = false});
@@ -108,6 +110,7 @@ class _AudioToolsScreenState extends State<AudioToolsScreen> {
     });
     try {
       final String output;
+      var saveAfter = false;
       if (_op.id == 'split') {
         final dir = await FilePicker.getDirectoryPath(
           dialogTitle: 'Folder for split parts',
@@ -118,19 +121,12 @@ class _AudioToolsScreenState extends State<AudioToolsScreen> {
         }
         output = '$dir/$_baseName-part-%03d.$_format';
       } else {
-        final picked = await FilePicker.saveFile(
-          dialogTitle: 'Save audio',
-          fileName: '${_baseName}_${_op.id}.$_format',
-          type: FileType.custom,
-          allowedExtensions: [_format],
-        );
-        if (picked == null) {
-          setState(() => _status = '');
-          return;
-        }
-        output = picked.toLowerCase().endsWith('.$_format')
-            ? picked
-            : '$picked.$_format';
+        // Android saveFile needs bytes: generate to temp first.
+        final tmp = await getTemporaryDirectory();
+        output =
+            '${tmp.path}/mm_speech_${_baseName}_${_op.id}_'
+            '${DateTime.now().millisecondsSinceEpoch}.$_format';
+        saveAfter = true;
       }
       final encoder = await _service.run(
         operation: _op.id,
@@ -145,8 +141,23 @@ class _AudioToolsScreenState extends State<AudioToolsScreen> {
           _ => 0,
         },
       );
+      var savedTo = output;
+      if (saveAfter) {
+        savedTo =
+            await exportBytesFile(
+              dialogTitle: 'Save audio',
+              fileName: '${_baseName}_${_op.id}.$_format',
+              bytes: await File(output).readAsBytes(),
+              extensions: [_format],
+            ) ??
+            '';
+        if (savedTo.isEmpty) {
+          if (mounted) setState(() => _status = '');
+          return;
+        }
+      }
       if (mounted) {
-        setState(() => _status = 'Done ($encoder): $output');
+        setState(() => _status = 'Done ($encoder): $savedTo');
       }
     } catch (e) {
       if (mounted) {

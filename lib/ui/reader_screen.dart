@@ -70,8 +70,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   @override
   void initState() {
     super.initState();
-    final voices = widget.ttsService.voices;
-    _voice = voices.isEmpty ? null : voices.first;
+    _voice = widget.ttsService.defaultVoice;
     _dictionary = CustomDictionaryStore(
       file: File('${widget.ttsService.workDir.path}/custom_dictionary.json'),
     )..load();
