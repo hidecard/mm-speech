@@ -112,6 +112,48 @@ jobs:
         with:
           name: mm-speech-android-ffmpeg
           path: android/app/src/main/jniLibs/arm64-v8a
+      # Stable CI debug signing (interim, until the release-keystore
+      # secrets exist — docs/SIGNING.md). Without this, every runner
+      # generates a fresh ~/.android/debug.keystore, so each release
+      # APK has a different signature and Android refuses to update
+      # over the previous install ("Conflicting app signatures",
+      # seen v1.0.2 -> v1.1.0). The keystore is generated once and
+      # kept in the Actions cache — never committed to this public
+      # repo, where anyone could sign a malicious "update" with it.
+      # Caveat: Actions caches can be evicted (unused 7 days / LRU),
+      # which would mint a new key and break updates again; the
+      # MM_SPEECH_KEYSTORE_* secrets are the permanent fix.
+      - name: Restore CI debug keystore (stable signature)
+        id: debug-keystore-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: mm-speech-ci-debug-keystore-v1
+      - name: Generate CI debug keystore (first run only)
+        run: |
+          mkdir -p ~/.android
+          if [ -f ~/.android/debug.keystore ]; then
+            echo "Restored cached CI debug keystore; signature is stable."
+          else
+            echo "::warning::No cached CI debug keystore — generating a NEW debug key. This APK will not install over previous debug-signed builds (one-time uninstall). Add the MM_SPEECH_KEYSTORE_* secrets for permanent signing (docs/SIGNING.md)."
+            keytool -genkeypair -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          keytool -list -v -keystore ~/.android/debug.keystore \
+            -storepass android -alias androiddebugkey | grep -E 'SHA256:|SHA-256'
+      # Save immediately (not the cache action's post-job save) so a
+      # later build failure cannot lose the freshly generated key.
+      - name: Save CI debug keystore to cache
+        if: steps.debug-keystore-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: mm-speech-ci-debug-keystore-v1
       - name: Decode release keystore (if secrets are set)
         env:
           MM_SPEECH_KEYSTORE_BASE64: ${{ secrets.MM_SPEECH_KEYSTORE_BASE64 }}
@@ -121,7 +163,7 @@ jobs:
             echo "MM_SPEECH_KEYSTORE_PATH=$RUNNER_TEMP/mm-speech-release.jks" >> "$GITHUB_ENV"
             echo "Release keystore decoded; APK will be release-signed."
           else
-            echo "No MM_SPEECH_KEYSTORE_BASE64 secret; APK will be debug-signed (docs/SIGNING.md)."
+            echo "::warning::No MM_SPEECH_KEYSTORE_BASE64 secret; APK will be signed with the cached CI debug key (stable until cache eviction — docs/SIGNING.md)."
           fi
       - name: Build APK (arm64)
         env:
@@ -186,6 +228,12 @@ jobs:
           undef=$("$NM" -D -u "$CORE" | grep '__ndk1' || true)
           if [ -n "$undef" ]; then echo "Undefined libc++ symbols:"; echo "$undef"; exit 1; fi
           echo "libmm_speech_core.so: NEEDED system-only, no undefined libc++ symbols"
+          # Print the signing certificate fingerprint every run so a
+          # signature change (cache eviction / new keystore) is
+          # visible in CI logs before users hit "Conflicting app
+          # signatures" on update. Compare across releases.
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK" | grep -iE 'signer.*(sha-256|certificate dn)'
       - uses: actions/upload-artifact@v4
         with:
           name: mm-speech-android-apk
