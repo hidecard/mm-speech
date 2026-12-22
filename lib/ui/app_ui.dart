@@ -20,7 +20,24 @@ class _SkeletonBoxState extends State<SkeletonBox>
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1100),
-  )..repeat(reverse: true);
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Honour the platform "disable animations" accessibility setting
+    // (also what widget tests enable): a repeating skeleton would
+    // otherwise schedule frames forever, so pumpAndSettle in CI
+    // timed out on every screen showing a loading state. Static
+    // mid-opacity box still reads as a placeholder.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.stop();
+      _c.value = 0.5;
+    } else if (!_c.isAnimating) {
+      _c.repeat(reverse: true);
+    }
+  }
+
   @override
   void dispose() {
     _c.dispose();
@@ -111,7 +128,13 @@ class FriendlySpinner extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: size,
     height: size,
-    child: CircularProgressIndicator(strokeWidth: strokeWidth),
+    // Indeterminate spinner animates forever; with animations
+    // disabled show a static arc instead (accessibility + tests
+    // can pumpAndSettle).
+    child: CircularProgressIndicator(
+      strokeWidth: strokeWidth,
+      value: MediaQuery.disableAnimationsOf(context) ? 0.75 : null,
+    ),
   );
 }
 
@@ -133,7 +156,13 @@ class FriendlyLinearProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final bar = ClipRRect(
       borderRadius: borderRadius ?? BorderRadius.circular(99),
-      child: LinearProgressIndicator(value: value, minHeight: minHeight),
+      child: LinearProgressIndicator(
+        // Static half bar when animations are disabled; the % label
+        // below still only shows for a real (non-null) value, so no
+        // fake percentage is invented.
+        value: value ?? (MediaQuery.disableAnimationsOf(context) ? 0.5 : null),
+        minHeight: minHeight,
+      ),
     );
     if (!showPercent || value == null) return bar;
     return Row(
@@ -170,10 +199,13 @@ class FriendlyLoading extends StatelessWidget {
           Stack(
             alignment: Alignment.center,
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 64,
                 height: 64,
-                child: CircularProgressIndicator(strokeWidth: 3),
+                child: CircularProgressIndicator(
+                  strokeWidth: 3,
+                  value: MediaQuery.disableAnimationsOf(context) ? 0.75 : null,
+                ),
               ),
               Icon(icon, color: Theme.of(context).colorScheme.primary),
             ],
