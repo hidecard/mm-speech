@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0 (UI/UX — all pages)
+
+- Loading everywhere: skeleton cards, labelled spinners, progress
+  bars with real % (no fake percentages); disableAnimations respected.
+- Model boxes in Models: icon box + status pill + summary boxes,
+  responsive 1/2/3 columns.
+- Dashboard: gradient header + summary boxes + skeleton loading.
+- Switching voice/model shows a progress-bar box while it changes;
+  voice cards keep their original style.
+- Theme polish on every page: rounded cards, 48px touch buttons,
+  rounded inputs/dialogs/chips. Light/dark follows system.
+
 ## 1.1.3 (Speak dialog + PDF text fix + macOS DMG back)
 
 - Speak: completion now shows a dialog (Done + duration, Export WAV /
