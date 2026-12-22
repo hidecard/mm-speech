@@ -34,7 +34,7 @@ import '../ui/app_ui.dart';
 /// Version of this build. Keep in sync with `version:` in pubspec.yaml
 /// (package_info_plus is not a dependency, so this constant is the
 /// source the update check compares against).
-const String kCurrentVersion = '1.1.3';
+const String kCurrentVersion = '1.2.0';
 
 const String kLatestReleaseApiUrl =
     'https://api.github.com/repos/hidecard/mm-speech/releases/latest';
