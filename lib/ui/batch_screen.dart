@@ -8,6 +8,8 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import 'app_ui.dart';
+
 import '../core/asr_service.dart';
 import '../core/batch_transcribe.dart';
 import '../core/history_store.dart';
@@ -174,11 +176,22 @@ class _BatchScreenState extends State<BatchScreen> {
                     value: _whisperModel,
                     enabled: !_queue.running,
                     onChanged: (model) {
-                      setState(() {
-                        _whisperModel = model;
-                        _replaceQueue();
-                      });
-                      widget.asrService.saveWhisperModel(model);
+                      if (model == _whisperModel) return;
+                      showSwitchingProgress<void>(
+                        context,
+                        title: 'Switching model · မော်ဒယ်ပြောင်းနေသည်',
+                        subtitle: 'Whisper ${model.label}',
+                        icon: Icons.model_training_outlined,
+                        task: () async {
+                          if (mounted) {
+                            setState(() {
+                              _whisperModel = model;
+                              _replaceQueue();
+                            });
+                          }
+                          await widget.asrService.saveWhisperModel(model);
+                        },
+                      );
                     },
                   ),
                   if (!widget.asrService.whisperInstalledFor(
@@ -266,7 +279,7 @@ class _BatchScreenState extends State<BatchScreen> {
                             ],
                           ),
                           const SizedBox(height: 6),
-                          LinearProgressIndicator(
+                          FriendlyLinearProgress(
                             value: item.status == BatchStatus.running
                                 ? item.progress
                                 : item.progress,

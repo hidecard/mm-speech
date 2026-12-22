@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/asr_service.dart';
@@ -6,6 +7,7 @@ import '../core/model_manager.dart';
 import '../core/rust_bridge.dart';
 import '../core/translate_service.dart';
 import '../core/tts_service.dart';
+import 'app_ui.dart';
 import 'audio_tools_screen.dart';
 import 'batch_screen.dart';
 import 'convert_screen.dart';
@@ -196,6 +198,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  bool _loading = true;
+  Timer? _loadingTimer;
   @override
   void initState() {
     super.initState();
@@ -203,8 +207,12 @@ class _HomeScreenState extends State<HomeScreen> {
     widget.historyStore.addListener(_onChanged);
     // Reconcile model state with disk and pick up saved history, so
     // the dashboard never shows stale status on a fresh launch.
-    widget.modelManager.refresh();
-    widget.historyStore.load();
+    Future.wait([
+      widget.modelManager.refresh(),
+      widget.historyStore.load(),
+    ]).catchError((_) => <void>[]).then((_) {
+      if (mounted) setState(() => _loading = false);
+    });
   }
 
   @override
@@ -226,6 +234,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     widget.modelManager.removeListener(_onChanged);
     widget.historyStore.removeListener(_onChanged);
+    _loadingTimer?.cancel();
     super.dispose();
   }
 
@@ -352,6 +361,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _header(context),
+                        const SizedBox(height: 16),
+                        if (_loading)
+                          const SkeletonList(
+                            count: 1,
+                            label: 'Loading your studio… · ခဏစောင့်ပါ',
+                          )
+                        else
+                          _summaryBoxes(context, width),
                         const SizedBox(height: 24),
                         _sectionHeader(
                           context,
@@ -388,14 +405,53 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _summaryBoxes(BuildContext context, double width) {
+    final installed = widget.modelManager.installedCount;
+    final total = widget.modelManager.catalog.length;
+    final boxes = [
+      SummaryBox(
+        icon: Icons.apps,
+        value: '${tools.length}',
+        label: 'Workspaces · လုပ်ငန်းခွင်',
+      ),
+      SummaryBox(
+        icon: Icons.download_for_offline,
+        value: '$installed/$total',
+        label: 'Models ready · မော်ဒယ်',
+      ),
+      SummaryBox(
+        icon: Icons.history,
+        value: '${widget.historyStore.entries.length}',
+        label: 'Saved projects · သိမ်းထား',
+      ),
+      const SummaryBox(
+        icon: Icons.cloud_off,
+        value: 'Offline',
+        label: 'Works without internet · အင်တာနက်မလို',
+      ),
+    ];
+    final cols = width >= 720 ? 4 : 2;
+    return GridView.count(
+      crossAxisCount: cols,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 12,
+      crossAxisSpacing: 12,
+      childAspectRatio: width >= 720 ? 1.45 : 1.15,
+      children: boxes,
+    );
+  }
+
   Widget _header(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          colors: [colors.primaryContainer, colors.secondaryContainer],
+        ),
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

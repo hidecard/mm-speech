@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+
+import 'app_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../core/model_catalog.dart';
@@ -16,6 +19,8 @@ class ModelsScreen extends StatefulWidget {
 
 class _ModelsScreenState extends State<ModelsScreen> {
   int _storageBytes = 0;
+  bool _loading = true;
+  Timer? _loadingTimer;
   bool _storageScanRunning = false;
   bool _storageScanQueued = false;
 
@@ -23,10 +28,16 @@ class _ModelsScreenState extends State<ModelsScreen> {
   void initState() {
     super.initState();
     widget.modelManager.addListener(_onChanged);
+    _loadingTimer = Timer(const Duration(milliseconds: 900), () {
+      if (mounted && _loading) setState(() => _loading = false);
+    });
     widget.modelManager
         .refresh()
         .catchError((_) {})
-        .then((_) => _refreshStorage())
+        .then((_) {
+          if (mounted) setState(() => _loading = false);
+          return _refreshStorage();
+        })
         // Automatic catalog check (opt-out in the header card). The
         // cached/bundled catalog is already showing; this never
         // blocks the screen and never downloads a pack.
@@ -37,6 +48,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
   @override
   void dispose() {
     widget.modelManager.removeListener(_onChanged);
+    _loadingTimer?.cancel();
     super.dispose();
   }
 
@@ -207,8 +219,44 @@ class _ModelsScreenState extends State<ModelsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(pack.name, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Icon(
+                    _stateIcon(pack),
+                    color: Theme.of(context).colorScheme.onPrimaryContainer,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        pack.name,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 4),
+                      StatusPill(
+                        label: _stateLabel(pack),
+                        icon: _stateIcon(pack),
+                        positive: state == ModelState.installed,
+                        warning: state == ModelState.failed,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
             Text(pack.purpose),
             if (manager.isNewPack(pack) ||
                 manager.updateAvailable(pack) ||
@@ -338,10 +386,11 @@ class _ModelsScreenState extends State<ModelsScreen> {
               ),
             if (showProgress) ...[
               const SizedBox(height: 8),
-              LinearProgressIndicator(
+              FriendlyLinearProgress(
                 value: state == ModelState.verifying
                     ? null
                     : manager.progressOf(pack),
+                showPercent: state != ModelState.verifying,
               ),
             ],
             const SizedBox(height: 8),
@@ -401,6 +450,43 @@ class _ModelsScreenState extends State<ModelsScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            LayoutBuilder(
+              builder: (context, c) {
+                final cols = c.maxWidth >= 720 ? 4 : 2;
+                return GridView.count(
+                  crossAxisCount: cols,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: c.maxWidth >= 720 ? 1.45 : 1.15,
+                  children: [
+                    SummaryBox(
+                      icon: Icons.check_circle,
+                      value:
+                          '${manager.installedCount}/${manager.catalog.length}',
+                      label: 'Installed · တပ်ဆင်ပြီး',
+                    ),
+                    SummaryBox(
+                      icon: Icons.storage,
+                      value: _formatBytes(_storageBytes),
+                      label: 'Storage used · နေရာ',
+                    ),
+                    SummaryBox(
+                      icon: Icons.pause_circle_outline,
+                      value: '$resumableCount',
+                      label: 'Can resume · ဆက်ဒေါင်းနိုင်',
+                    ),
+                    const SummaryBox(
+                      icon: Icons.cloud_off,
+                      value: 'Offline',
+                      label: 'After download · ဒေါင်းပြီးရင်',
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 12),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -457,7 +543,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
                           const SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: FriendlySpinner(size: 18),
                           ),
                       ],
                     ),
@@ -493,7 +579,28 @@ class _ModelsScreenState extends State<ModelsScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            for (final pack in manager.catalog) _packCard(context, pack),
+            if (_loading) ...[
+              const SkeletonList(
+                count: 1,
+                label: 'Checking models… · မော်ဒယ်များ စစ်နေသည်',
+              ),
+            ],
+            LayoutBuilder(
+              builder: (context, c) {
+                final cols = c.maxWidth >= 1100
+                    ? 3
+                    : (c.maxWidth >= 720 ? 2 : 1);
+                final w = (c.maxWidth - (cols - 1) * 12) / cols;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final pack in manager.catalog)
+                      SizedBox(width: w, child: _packCard(context, pack)),
+                  ],
+                );
+              },
+            ),
           ],
         ),
       ),

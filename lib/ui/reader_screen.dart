@@ -13,6 +13,8 @@ import '../core/model_catalog.dart';
 import '../core/model_manager.dart';
 import '../core/pronunciation.dart';
 import '../core/tts_service.dart';
+import 'app_ui.dart';
+import 'voice_selector.dart';
 
 /// PDF / EPUB / TXT Reader: import, page selection, read all or
 /// selection with Speak TTS + Smart Pronunciation, pause/resume,
@@ -259,6 +261,22 @@ class _ReaderScreenState extends State<ReaderScreen> {
     }
   }
 
+  /// Voice switch behind a progress box (same as Speak).
+  Future<void> _switchVoice(ModelPack v) async {
+    if (_busy || _voice?.id == v.id) return;
+    final installed = widget.ttsService.voiceInstalled(v);
+    await showSwitchingProgress<void>(
+      context,
+      title: 'Switching voice · အသံပြောင်းနေသည်',
+      subtitle:
+          '${voiceShortName(v)} · ${installed ? 'Installed · တပ်ဆင်ပြီး' : 'Not downloaded · မဒေါင်းရသေး'}',
+      icon: Icons.record_voice_over,
+      task: () async {
+        if (mounted) setState(() => _voice = v);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -365,21 +383,18 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  // Voice + speed
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final v in voices)
-                        ChoiceChip(
-                          label: Text(
-                            '${v.name}${widget.ttsService.voiceInstalled(v) ? '' : ' · download'}',
-                          ),
-                          selected: _voice?.id == v.id,
-                          onSelected: (_) => setState(() => _voice = v),
-                        ),
-                    ],
+                  // Voice (original ChoiceChips) + speed
+                  Text('Voice · အသံ', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  VoiceSelector(
+                    compactChips: true,
+                    voices: voices,
+                    selectedId: _voice?.id,
+                    installedOf: widget.ttsService.voiceInstalled,
+                    enabled: !_busy,
+                    onSelect: _switchVoice,
                   ),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       const Text('Speed'),

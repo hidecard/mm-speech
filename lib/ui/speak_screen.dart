@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
+import 'app_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../core/custom_dictionary.dart';
@@ -14,6 +16,7 @@ import '../core/tts_project.dart';
 import '../core/tts_service.dart';
 import 'asr_widgets.dart' show formatMs;
 import 'models_screen.dart';
+import 'voice_selector.dart';
 import '../core/friendly_error.dart';
 
 /// Speak: Burmese text → Nara AI voice, fully offline. Voice packs
@@ -241,6 +244,23 @@ class _SpeakScreenState extends State<SpeakScreen> {
       await Future<void>.delayed(const Duration(seconds: 3));
     }
     if (mounted) setState(() => _status = null);
+  }
+
+  /// Voice switch behind a progress box; picker stays original.
+  Future<void> _switchVoice(ModelPack v) async {
+    if (_busy || _voice?.id == v.id) return;
+    final installed = widget.ttsService.voiceInstalled(v);
+    await showSwitchingProgress<void>(
+      context,
+      title: 'Switching voice · အသံပြောင်းနေသည်',
+      subtitle:
+          '${voiceShortName(v)} · ${installed ? 'Installed · တပ်ဆင်ပြီး' : 'Not downloaded · မဒေါင်းရသေး'}',
+      icon: Icons.record_voice_over,
+      task: () async {
+        if (mounted) setState(() => _voice = v);
+        await _voicePrefs.markRecent(v.id);
+      },
+    );
   }
 
   Future<void> _previewVoice(ModelPack v) async {
@@ -538,73 +558,17 @@ class _SpeakScreenState extends State<SpeakScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text('Voice · အသံ', style: theme.textTheme.titleSmall),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final v in voices)
-                      SizedBox(
-                        width: MediaQuery.sizeOf(context).width < 600
-                            ? MediaQuery.sizeOf(context).width - 32
-                            : null,
-                        child: Card(
-                          margin: EdgeInsets.zero,
-                          color: voice?.id == v.id
-                              ? theme.colorScheme.primaryContainer
-                              : null,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 4,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.max,
-                              children: [
-                                Expanded(
-                                  child: InkWell(
-                                    onTap: _busy
-                                        ? null
-                                        : () => setState(() => _voice = v),
-                                    child: Text(
-                                      '${v.name.split('— ').last.split(' (').first}'
-                                      '${widget.ttsService.voiceInstalled(v) ? '' : ' · ${v.sizeLabel}'}'
-                                      '${_voicePrefs.recent.contains(v.id) ? ' · Recent' : ''}',
-                                    ),
-                                  ),
-                                ),
-                                InkWell(
-                                  onTap: () => _voicePrefs.toggleFavorite(v.id),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(4),
-                                    child: Icon(
-                                      _voicePrefs.isFavorite(v.id)
-                                          ? Icons.star
-                                          : Icons.star_border,
-                                      size: 20,
-                                    ),
-                                  ),
-                                ),
-                                InkWell(
-                                  onTap:
-                                      (_busy ||
-                                          !widget.ttsService.voiceInstalled(v))
-                                      ? null
-                                      : () => _previewVoice(v),
-                                  child: const Padding(
-                                    padding: EdgeInsets.all(6),
-                                    child: Icon(
-                                      Icons.play_circle_outline,
-                                      size: 20,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                const SizedBox(height: 8),
+                VoiceSelector(
+                  voices: voices,
+                  selectedId: voice?.id,
+                  installedOf: widget.ttsService.voiceInstalled,
+                  enabled: !_busy,
+                  recentIds: _voicePrefs.recent.toSet(),
+                  favoriteOf: (v) => _voicePrefs.isFavorite(v.id),
+                  onToggleFavorite: (v) => _voicePrefs.toggleFavorite(v.id),
+                  onPreview: _previewVoice,
+                  onSelect: _switchVoice,
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -780,7 +744,7 @@ class _SpeakScreenState extends State<SpeakScreen> {
                 ),
                 if (_busy) ...[
                   const SizedBox(height: 12),
-                  const LinearProgressIndicator(),
+                  FriendlyLinearProgress(),
                 ],
                 if (_status != null) ...[
                   const SizedBox(height: 12),

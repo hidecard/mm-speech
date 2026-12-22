@@ -10,6 +10,8 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
+import 'app_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/asr_service.dart';
@@ -382,8 +384,19 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
                 value: _whisperModel,
                 enabled: !_busy,
                 onChanged: (model) {
-                  setState(() => _whisperModel = model);
-                  widget.asrService.saveWhisperModel(model);
+                  if (model == _whisperModel) return;
+                  showSwitchingProgress<void>(
+                    context,
+                    title: 'Switching model · မော်ဒယ်ပြောင်းနေသည်',
+                    subtitle: 'Whisper ${model.label}',
+                    icon: Icons.model_training_outlined,
+                    task: () async {
+                      if (mounted) {
+                        setState(() => _whisperModel = model);
+                      }
+                      await widget.asrService.saveWhisperModel(model);
+                    },
+                  );
                 },
               ),
             ],
@@ -446,7 +459,7 @@ class _TranscribeScreenState extends State<TranscribeScreen> {
               ),
               if (_busy || _translating) ...[
                 const SizedBox(height: 16),
-                const LinearProgressIndicator(),
+                FriendlyLinearProgress(),
               ],
               if (_status.isNotEmpty) ...[
                 const SizedBox(height: 12),

@@ -14,6 +14,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+
+import 'app_ui.dart';
 import 'package:record/record.dart';
 
 import '../core/asr_service.dart';
@@ -516,7 +518,7 @@ class _DictateScreenState extends State<DictateScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        LinearProgressIndicator(
+        FriendlyLinearProgress(
           value: _recording ? _level.clamp(0, 1) : 0,
           minHeight: 8,
           borderRadius: BorderRadius.circular(4),
@@ -529,7 +531,7 @@ class _DictateScreenState extends State<DictateScreen> {
               const SizedBox(
                 width: 16,
                 height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: FriendlySpinner(size: 18),
               ),
               const SizedBox(width: 8),
               Flexible(child: Text(_partialNote ?? 'Transcribing…')),
