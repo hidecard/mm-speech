@@ -3,6 +3,37 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mm_speech/ui/app_ui.dart';
 
 void main() {
+  // Regression: indefinite skeleton/spinner/progress animations made
+  // pumpAndSettle time out in CI. With disableAnimations they must
+  // render statically and settle.
+  testWidgets('loading UI settles with disableAnimations', (t) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await t.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                SkeletonList(count: 1, label: 'Loading'),
+                FriendlyLoading(),
+                FriendlyLinearProgress(),
+                SwitchingProgressDialog(
+                  title: 'Switching voice',
+                  subtitle: 'Thazin',
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Loading'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   for (final width in [360.0, 768.0, 1280.0]) {
     for (final brightness in Brightness.values) {
       testWidgets('friendly UI $width $brightness', (t) async {

@@ -38,9 +38,19 @@ void main() {
 
   setUp(() async {
     tmp = await Directory.systemTemp.createTemp('mm_speech_widget');
+    // Loading skeletons/spinners animate indefinitely in the real
+    // app; with animations disabled they render statically, so
+    // pumpAndSettle can settle instead of timing out in CI.
+    TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
   });
 
   tearDown(() async {
+    TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher
+        .clearAccessibilityFeaturesTestValue();
     if (await tmp.exists()) await tmp.delete(recursive: true);
   });
 
@@ -53,7 +63,10 @@ void main() {
     await tester.pump();
 
     expect(find.text('Mm Speech'), findsOneWidget);
-    expect(find.text('Offline Myanmar Speech & Language Studio'), findsOneWidget);
+    expect(
+      find.text('Offline Myanmar Speech & Language Studio'),
+      findsOneWidget,
+    );
     expect(find.text('WORKSPACES'), findsOneWidget);
     for (final title in [
       'Dictate',
@@ -132,6 +145,12 @@ void main() {
     expect(find.text('Project 1'), findsNothing);
     expect(find.text('View all history'), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+      find.text('Project 6'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Project 6'));
     await tester.pumpAndSettle();
     expect(find.text('History · မှတ်တမ်း'), findsOneWidget);
@@ -257,6 +276,12 @@ void main() {
     final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
     await tester.pumpWidget(testApp(manager, tmp));
     await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Transcribe'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Transcribe'));
     await tester.pumpAndSettle();
     // Myanmar default: freecoco gate.

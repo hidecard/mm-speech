@@ -45,8 +45,13 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     tester.platformDispatcher.platformBrightnessTestValue = brightness;
+    // Static loading placeholders (no repeating skeleton/spinner),
+    // so pumpAndSettle settles and goldens are deterministic.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
     await tester.pumpWidget(testApp(manager, tmp));
     await tester.pump();
@@ -232,8 +237,13 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     tester.platformDispatcher.platformBrightnessTestValue = brightness;
+    // Static loading placeholders (no repeating skeleton/spinner),
+    // so pumpAndSettle settles and goldens are deterministic.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final manager = ModelManager(rootDir: tmp, catalog: fallbackCatalog);
     await tester.pumpWidget(
       MaterialApp(
