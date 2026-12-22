@@ -29,6 +29,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../ui/app_ui.dart';
+
 /// Version of this build. Keep in sync with `version:` in pubspec.yaml
 /// (package_info_plus is not a dependency, so this constant is the
 /// source the update check compares against).
@@ -650,7 +652,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             ],
             if (_downloading) ...[
               const SizedBox(height: 16),
-              LinearProgressIndicator(value: _progress),
+              FriendlyLinearProgress(value: _progress, showPercent: true),
               const SizedBox(height: 8),
               Text(
                 _progress == null
