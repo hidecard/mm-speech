@@ -7,6 +7,8 @@ library;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import 'app_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
@@ -780,7 +782,7 @@ class _SubtitleStudioScreenState extends State<SubtitleStudioScreen> {
         ),
         if (_exporting) ...[
           const SizedBox(height: 12),
-          LinearProgressIndicator(value: _exportProgress),
+          FriendlyLinearProgress(value: _exportProgress),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             icon: const Icon(Icons.cancel),

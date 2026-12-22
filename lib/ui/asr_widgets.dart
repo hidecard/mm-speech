@@ -7,6 +7,8 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
+import 'app_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../core/asr_service.dart';
@@ -207,7 +209,7 @@ class PackDownloadList extends StatelessWidget {
             ],
           ),
           if (state == ModelState.downloading)
-            LinearProgressIndicator(value: modelManager.progressOf(pack)),
+            FriendlyLinearProgress(value: modelManager.progressOf(pack)),
           if (error != null)
             Text(error, style: TextStyle(color: theme.colorScheme.error)),
         ],

@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import 'app_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../core/history_store.dart';
@@ -101,7 +103,9 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                 ),
                 const SizedBox(height: 12),
                 if (!_loaded)
-                  const Center(child: CircularProgressIndicator())
+                  FriendlyLoading(
+                    label: 'Loading projects… · စီမံကိန်းများ ဖွင့်နေသည်',
+                  )
                 else if (_store.projects.isEmpty)
                   const Card(
                     child: Padding(

@@ -10,6 +10,8 @@ import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import 'app_ui.dart';
+
 import '../core/asr_service.dart';
 import '../core/audio_tools.dart';
 import '../core/friendly_error.dart';
@@ -333,7 +335,7 @@ class _AudioToolsScreenState extends State<AudioToolsScreen> {
                       ? const SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: FriendlySpinner(size: 18),
                         )
                       : const Icon(Icons.play_arrow),
                   label: Text('Run ${_op.label}'),
