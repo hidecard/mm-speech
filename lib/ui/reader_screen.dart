@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
@@ -11,6 +12,8 @@ import '../core/friendly_error.dart';
 import '../core/history_store.dart';
 import '../core/model_catalog.dart';
 import '../core/model_manager.dart';
+import '../core/ocr_tesseract.dart';
+import '../core/pdf_ocr.dart';
 import '../core/pronunciation.dart';
 import '../core/tts_service.dart';
 import 'app_ui.dart';
@@ -37,6 +40,7 @@ class ReaderScreen extends StatefulWidget {
 
 class _ReaderScreenState extends State<ReaderScreen> {
   DocumentText? _doc;
+  List<int>? _docBytes;
   int _page = 0;
   final Set<int> _selectedPages = {};
   String _selection = '';
@@ -100,6 +104,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     try {
       final bytes = await File(file!.path!).readAsBytes();
       final doc = extractDocument(file.name, bytes);
+      _docBytes = bytes;
       // Restore bookmark page for this file.
       var page = 0;
       final bm = await _loadBookmark(file.name);
@@ -180,6 +185,42 @@ class _ReaderScreenState extends State<ReaderScreen> {
       return sorted.map((i) => doc.pages[i].text).join('\n\n');
     }
     return doc.pages.isEmpty ? '' : doc.pages[_page].text;
+  }
+
+  Future<void> _runOcr() async {
+    final doc = _doc;
+    final bytes = _docBytes;
+    if (doc == null || bytes == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _status = 'OCR running…';
+    });
+    try {
+      final engine = TesseractOcrEngine();
+      await engine.probe();
+      final out = await ocrPdf(
+        doc,
+        Uint8List.fromList(bytes),
+        engine,
+        onProgress: (done, total) {
+          if (mounted) setState(() => _status = 'OCR page $done/$total…');
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _doc = out;
+        _page = 0;
+        _error = out.warning;
+        _status =
+            'OCR done · ${out.pages.length} pages · '
+            '${out.charCount} characters';
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _read({required bool exportOnly, String format = 'wav'}) async {
@@ -300,6 +341,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       icon: const Icon(Icons.upload_file),
                       label: const Text('Import PDF / EPUB / TXT'),
                     ),
+                    if (doc != null && doc.needsOcr)
+                      FilledButton.icon(
+                        onPressed: _busy ? null : _runOcr,
+                        icon: const Icon(Icons.document_scanner),
+                        label: const Text('Run OCR · OCR ဖတ်ပါ'),
+                      ),
                     if (doc != null)
                       OutlinedButton.icon(
                         onPressed: _saveBookmark,
@@ -329,9 +376,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       padding: EdgeInsets.all(16),
                       child: Text(
                         'PDF, EPUB or TXT ဖွင့်ပြီး မြန်မာအသံနဲ့ ဖတ်ပြနိုင်သည်။\n'
-                        'Text-based PDF works offline. Scanned PDF '
-                        '(image only) needs OCR — not bundled in this '
-                        'build, the app will tell you honestly.',
+                        'Text-based PDF works offline. Scanned PDF: '
+                        'tap Run OCR (Tesseract mya+eng where '
+                        'installed; JPEG-page PDFs need no renderer).',
                       ),
                     ),
                   ),
