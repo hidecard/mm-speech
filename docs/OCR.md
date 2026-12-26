@@ -8,6 +8,11 @@ Decision: **optional system Tesseract**, not bundled yet.
   must be checked before TTS. Never present OCR as exact.
 - Install: Linux `apt install tesseract-ocr-mya`, macOS `brew install tesseract`
   + mya traineddata, Windows UB-Mannheim build + mya data.
-- Code: `lib/core/ocr_tesseract.dart` (probe + recognize), Reader gate
-  stays honest when unavailable. PDF page rendering to image still needed
-  before Reader can call it end-to-end — tracked, not faked.
+- Code: `lib/core/ocr_tesseract.dart` (probe + recognize) +
+  `lib/core/pdf_ocr.dart` wired into Reader (**Run OCR** button when
+  needsOcr): page images from embedded JPEG (DCTDecode) XObjects first
+  (scanned PDFs, works on Android, no renderer), else a system renderer
+  (pdftoppm/mutool/gs, desktop). Progress per page; OCR text replaces
+  pages and Read/Export enable. No engine/renderer -> honest error.
+- Android has no bundled Tesseract/renderer yet, so OCR there only
+  works once the model pack ships — the button says so, never fakes.
