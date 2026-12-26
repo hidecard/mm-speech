@@ -645,7 +645,7 @@ dependencies = [
 
 [[package]]
 name = "mm_speech_core"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "flutter_rust_bridge",
  "ort",
