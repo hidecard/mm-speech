@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.1 (PDF Reader read fix + OCR)
+
+- PDF Reader text fix: all font names read (not only /F*),
+  per-page font maps (no cross-page mix-up), nested page tree,
+  visual-order e-vowel reordered to logical Unicode,
+  Form XObject text included.
+- OCR: scanned PDF shows Run OCR with per-page progress
+  (embedded JPEG first, desktop renderer fallback, Tesseract
+  mya+eng); honest error where no engine (Android pack pending).
+
 ## 1.2.0 (UI/UX — all pages)
 
 - Loading everywhere: skeleton cards, labelled spinners, progress
