@@ -112,21 +112,27 @@ DocumentText extractPdf(String fileName, Uint8List bytes) {
   }
   _expandObjectStreams(objects, bytes, raw);
   // ToUnicode maps per font object.
-  final toUnicode = <int, Map<int, String>>{};
+  final toUnicode = <int, _FontInfo>{};
   objects.forEach((id, body) {
     final stream = _streamText(body, bytes, raw);
     final text = stream ?? body;
     if (text.contains('beginbfchar') || text.contains('beginbfrange')) {
-      toUnicode[id] = _parseCMap(text);
+      toUnicode[id] = _FontInfo(_parseCMap(text), _cmapCodeBytes(text));
     }
   });
   // Font resource name -> ToUnicode map (via /Fxx N 0 R + /ToUnicode M 0 R)
-  final fontMaps = <String, Map<int, String>>{};
-  final fontRefRe = RegExp(r'/(F\w+)\s+(\d+)\s+\d+\s+R');
+  final fontMaps = <String, _FontInfo>{};
+  final fontRefRe = RegExp(r'/([\w+.-]+)\s+(\d+)\s+\d+\s+R');
   // Font refs may live in expanded object streams, so scan objects too.
   final fontScan = '$raw\n${objects.values.join('\n')}';
   for (final m in fontRefRe.allMatches(fontScan)) {
     var fontObj = objects[int.parse(m.group(2)!)] ?? '';
+    if (!fontObj.contains('/BaseFont') &&
+        !fontObj.contains('/ToUnicode') &&
+        !fontObj.contains('/Differences') &&
+        !fontObj.contains('/DescendantFonts')) {
+      continue;
+    }
     // Type0 font: ToUnicode may be on the descendant CIDFont.
     final desc = RegExp(
       r'/DescendantFonts\s*\[\s*(\d+)\s+\d+\s+R',
@@ -140,33 +146,79 @@ DocumentText extractPdf(String fileName, Uint8List bytes) {
       if (map != null) fontMaps[m.group(1)!] = map;
     } else {
       final diff = _differencesMap(fontObj);
-      if (diff.isNotEmpty) fontMaps[m.group(1)!] = diff;
+      if (diff.isNotEmpty) fontMaps[m.group(1)!] = _FontInfo(diff, 1);
     }
   }
-  // Page order from /Kids [...] when present.
-  final pageIds = <int>[];
-  final kids = RegExp(
-    r'/Kids\s*\[([^\]]*)\]',
+  // Page order: walk the page tree recursively (nested /Kids nodes
+  // are intermediate /Pages, not pages). Resources (fonts/XObjects)
+  // are inherited from ancestors and scoped per page — the same
+  // resource name (e.g. /TT0, /F1) may be a different font per page.
+  final pageNodes = <(int, Map<String, _FontInfo>, Map<String, int>)>[];
+  void walkPages(
+    int id,
+    Map<String, _FontInfo> fonts,
+    Map<String, int> xobjs,
+    Set<int> seen,
+  ) {
+    if (!seen.add(id)) return;
+    final body = objects[id] ?? '';
+    final own = _pageResources(body, objects, toUnicode);
+    final mergedFonts = {...fonts, ...own.$1};
+    final mergedX = {...xobjs, ...own.$2};
+    final kidsM = RegExp(r'/Kids\s*\[([^\]]*)\]').firstMatch(body);
+    final isPage = RegExp(r'/Type\s*/Page(?!s)').hasMatch(body);
+    if (kidsM != null && !isPage) {
+      for (final m in RegExp(r'(\d+)\s+\d+\s+R').allMatches(kidsM.group(1)!)) {
+        walkPages(int.parse(m.group(1)!), mergedFonts, mergedX, seen);
+      }
+    } else if (isPage || body.contains('/Contents')) {
+      pageNodes.add((id, mergedFonts, mergedX));
+    }
+  }
+
+  final catalogPages = RegExp(
+    r'/Type\s*/Catalog[^>]*?/Pages\s+(\d+)\s+\d+\s+R',
+    dotAll: true,
   ).firstMatch('$raw\n${objects.values.join('\n')}');
-  if (kids != null) {
-    for (final m in RegExp(r'(\d+)\s+\d+\s+R').allMatches(kids.group(1)!)) {
-      pageIds.add(int.parse(m.group(1)!));
+  if (catalogPages != null) {
+    walkPages(int.parse(catalogPages.group(1)!), const {}, const {}, {});
+  }
+  if (pageNodes.isEmpty) {
+    // No catalog: start from any /Kids node, else fallback below.
+    for (final e in objects.entries) {
+      if (e.value.contains('/Kids')) {
+        walkPages(e.key, const {}, const {}, {});
+        if (pageNodes.isNotEmpty) break;
+      }
     }
   }
   final pages = <DocumentPage>[];
-  void addPage(String content) {
-    final text = _pdfContentText(content, fontMaps).trim();
-    pages.add(DocumentPage(pages.length + 1, text));
+  String formText(
+    int objId,
+    Map<String, _FontInfo> fonts,
+    Map<String, int> xobjs,
+    int depth,
+  ) {
+    if (depth > 4) return '';
+    final body = objects[objId] ?? '';
+    final own = _pageResources(body, objects, toUnicode);
+    final content = _streamText(body, bytes, raw) ?? '';
+    return _pdfContentText(
+      content,
+      {...fonts, ...own.$1},
+      xobjects: {...xobjs, ...own.$2},
+      formText: (id, f, x) => formText(id, f, x, depth + 1),
+    );
   }
 
-  if (pageIds.isNotEmpty) {
-    for (final id in pageIds) {
+  if (pageNodes.isNotEmpty) {
+    for (final (id, fonts, xobjs) in pageNodes) {
       final body = objects[id] ?? '';
+      final buf = StringBuffer();
       final contents = RegExp(r'/Contents\s+(\d+)\s+\d+\s+R').firstMatch(body);
       final arrayContents = RegExp(
         r'/Contents\s*\[([^\]]*)\]',
       ).firstMatch(body);
-      final buf = StringBuffer();
       if (contents != null) {
         buf.write(
           _streamText(
@@ -185,18 +237,26 @@ DocumentText extractPdf(String fileName, Uint8List bytes) {
                 '',
           );
         }
-      } else {
-        buf.write(_streamText(body, bytes, raw) ?? '');
       }
-      addPage(buf.toString());
+      final text = _pdfContentText(
+        buf.toString(),
+        fonts.isEmpty ? fontMaps : fonts,
+        xobjects: xobjs,
+        formText: (fid, f, x) => formText(fid, f, x, 0),
+      ).trim();
+      pages.add(DocumentPage(pages.length + 1, text));
     }
   } else {
-    // Fallback: every text-bearing stream in file order.
     for (final body in objects.values) {
       final content = _streamText(body, bytes, raw);
       if (content != null &&
           (content.contains('Tj') || content.contains('TJ'))) {
-        addPage(content);
+        pages.add(
+          DocumentPage(
+            pages.length + 1,
+            _pdfContentText(content, fontMaps).trim(),
+          ),
+        );
       }
     }
   }
@@ -255,6 +315,16 @@ String cleanDocumentText(String text) => String.fromCharCodes(
 /// lines rejoined into paragraphs (blank line = paragraph break).
 String normalizeDocumentText(String text) {
   var out = normalizeMixedToUnicode(text);
+  // Visual-order glyphs: e-vowel U+1031 stored BEFORE its consonant
+  // (old Myanmar PDFs) -> logical order consonant + U+1031. Correct
+  // Unicode always has U+1031 after a consonant, so a leading/space
+  // U+1031 before a consonant is visual order.
+  for (var i = 0; i < 3; i++) {
+    out = out.replaceAllMapped(
+      RegExp(r'(^|[\s(\u201C\u2018])(\u1031)([\u1000-\u102A])'),
+      (m) => '${m.group(1)}${m.group(3)}${m.group(2)}',
+    );
+  }
   // Space before combining marks (vowels/medials/asat/virama) or ။၊
   out = out.replaceAllMapped(
     RegExp(r' +([\u102B-\u103E\u104A\u104B])'),
@@ -295,6 +365,65 @@ int _garbageCount(String text) => text.runes
           r == 0xFFFD,
     )
     .length;
+
+/// Fonts + XObjects declared in a page/form /Resources (inline dict
+/// or indirect ref). Resource names are arbitrary (/F1, /TT0, /C0_0).
+(Map<String, _FontInfo>, Map<String, int>) _pageResources(
+  String body,
+  Map<int, String> objects,
+  Map<int, _FontInfo> toUnicode,
+) {
+  var res = body;
+  final resRef = RegExp(r'/Resources\s+(\d+)\s+\d+\s+R').firstMatch(body);
+  if (resRef != null) res = objects[int.parse(resRef.group(1)!)] ?? body;
+  String section(String key) {
+    final ref = RegExp('/$key\\s+(\\d+)\\s+\\d+\\s+R').firstMatch(res);
+    if (ref != null) return objects[int.parse(ref.group(1)!)] ?? '';
+    final start = res.indexOf('/$key');
+    if (start < 0) return '';
+    final open = res.indexOf('<<', start);
+    if (open < 0) return '';
+    var depth = 0;
+    for (var i = open; i + 1 < res.length; i++) {
+      if (res.substring(i, i + 2) == '<<') {
+        depth++;
+        i++;
+      } else if (res.substring(i, i + 2) == '>>') {
+        depth--;
+        i++;
+        if (depth == 0) return res.substring(open, i + 1);
+      }
+    }
+    return res.substring(open);
+  }
+
+  final fonts = <String, _FontInfo>{};
+  for (final m in RegExp(
+    r'/([\w+.-]+)\s+(\d+)\s+\d+\s+R',
+  ).allMatches(section('Font'))) {
+    var fontObj = objects[int.parse(m.group(2)!)] ?? '';
+    final desc = RegExp(
+      r'/DescendantFonts\s*\[\s*(\d+)\s+\d+\s+R',
+    ).firstMatch(fontObj);
+    if (desc != null) {
+      fontObj = '$fontObj\n${objects[int.parse(desc.group(1)!)] ?? ''}';
+    }
+    final tu = RegExp(r'/ToUnicode\s+(\d+)\s+\d+\s+R').firstMatch(fontObj);
+    if (tu != null && toUnicode[int.parse(tu.group(1)!)] != null) {
+      fonts[m.group(1)!] = toUnicode[int.parse(tu.group(1)!)]!;
+    } else {
+      final diff = _differencesMap(fontObj);
+      if (diff.isNotEmpty) fonts[m.group(1)!] = _FontInfo(diff, 1);
+    }
+  }
+  final xobjs = <String, int>{};
+  for (final m in RegExp(
+    r'/([\w+.-]+)\s+(\d+)\s+\d+\s+R',
+  ).allMatches(section('XObject'))) {
+    xobjs[m.group(1)!] = int.parse(m.group(2)!);
+  }
+  return (fonts, xobjs);
+}
 
 /// Expand /ObjStm object streams into [objects] (PDF 1.5+): header is
 /// /N pairs of "objNum offset", bodies follow at /First.
@@ -391,6 +520,18 @@ String? _streamText(String body, Uint8List bytes, String raw) {
   return body.substring(dataStart, end);
 }
 
+class _FontInfo {
+  const _FontInfo(this.map, this.codeBytes);
+  final Map<int, String> map;
+  final int codeBytes; // 1 or 2, from CMap codespacerange
+}
+
+int _cmapCodeBytes(String cmap) {
+  final m = RegExp(r'begincodespacerange\s*<([0-9A-Fa-f]+)>').firstMatch(cmap);
+  final n = m == null ? 4 : m.group(1)!.length;
+  return n <= 2 ? 1 : 2;
+}
+
 Map<int, String> _parseCMap(String cmap) {
   final map = <int, String>{};
   String decodeHex(String hex) {
@@ -447,7 +588,12 @@ Map<int, String> _parseCMap(String cmap) {
   return map;
 }
 
-String _pdfContentText(String content, Map<String, Map<int, String>> fontMaps) {
+String _pdfContentText(
+  String content,
+  Map<String, _FontInfo> fontMaps, {
+  Map<String, int> xobjects = const {},
+  String Function(int, Map<String, _FontInfo>, Map<String, int>)? formText,
+}) {
   final out = StringBuffer();
   final fragments = <(double, double, String)>[];
   var curX = 0.0, curY = 0.0;
@@ -459,19 +605,20 @@ String _pdfContentText(String content, Map<String, Map<int, String>> fontMaps) {
     curX += t.length * 6;
   }
 
-  Map<int, String>? currentMap;
+  _FontInfo? currentFont;
   // Tokenize: font select, literal strings, hex strings, TJ arrays,
   // text-positioning operators.
   final tokenRe = RegExp(
-    r'/(F\w+)\s+[\d.]+\s+Tf'
-    r'|\((?:\\.|[^\\()])*\)\s*Tj'
-    r'|<([0-9A-Fa-f\s]+)>\s*Tj'
+    r'/([\w+.-]+)\s+[\d.]+\s+Tf'
+    r'|\((?:\\.|[^\\()])*\)\s*(?:Tj|\x27|")'
+    r'|<(?!<)([0-9A-Fa-f\s]+)>\s*Tj'
     r'|\[(.*?)\]\s*TJ'
     r"|(')"
     r'|(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+T[dD]'
     r'|-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+Tm'
     r'|(T\*)'
-    r'|(BT)',
+    r'|(BT)'
+    r'|/([\w+.-]+)\s+Do',
     dotAll: true,
   );
   String decodeLiteral(String s) {
@@ -504,32 +651,50 @@ String _pdfContentText(String content, Map<String, Map<int, String>> fontMaps) {
         buf.write(ch);
       }
     }
-    return _applyMap(buf.toString(), currentMap);
+    return _applyMap(buf.toString(), currentFont);
   }
 
   String decodeHexStr(String hex) {
     final clean = hex.replaceAll(RegExp(r'\s'), '');
-    if (currentMap != null && clean.length % 4 == 0 && clean.length >= 4) {
-      final buf = StringBuffer();
-      for (var i = 0; i < clean.length; i += 4) {
-        final code = int.parse(clean.substring(i, i + 4), radix: 16);
-        buf.write(currentMap[code] ?? '');
+    if (currentFont != null && currentFont.map.isNotEmpty) {
+      final step = currentFont.codeBytes * 2;
+      if (clean.length % step == 0) {
+        final buf = StringBuffer();
+        var mapped = 0;
+        for (var i = 0; i < clean.length; i += step) {
+          final code = int.parse(clean.substring(i, i + step), radix: 16);
+          final hit = currentFont.map[code];
+          if (hit != null) mapped++;
+          buf.write(hit ?? '');
+        }
+        if (mapped > 0) return buf.toString();
       }
-      return buf.toString();
     }
     final units = <int>[];
     for (var i = 0; i + 2 <= clean.length; i += 2) {
       units.add(int.parse(clean.substring(i, i + 2), radix: 16));
     }
-    return _applyMap(String.fromCharCodes(units), currentMap);
+    return _applyMap(String.fromCharCodes(units), currentFont);
   }
 
   for (final m in tokenRe.allMatches(content)) {
     final token = m.group(0)!;
     if (m.group(1) != null) {
-      currentMap = fontMaps[m.group(1)!];
-    } else if (token.endsWith('Tj') && token.startsWith('(')) {
-      emit(decodeLiteral(token.substring(0, token.length - 2).trim()));
+      currentFont = fontMaps[m.group(1)!];
+    } else if (m.group(11) != null) {
+      final id = xobjects[m.group(11)!];
+      if (id != null && formText != null) {
+        final t = formText(id, fontMaps, xobjects);
+        if (t.trim().isNotEmpty) emit('\n$t');
+      }
+    } else if (token.startsWith('(')) {
+      final quote = token.endsWith("'") || token.endsWith('"');
+      if (quote) emit('\n');
+      emit(
+        decodeLiteral(
+          token.substring(0, token.length - (quote ? 1 : 2)).trim(),
+        ),
+      );
     } else if (m.group(2) != null) {
       emit(decodeHexStr(m.group(2)!));
     } else if (m.group(3) != null) {
@@ -594,10 +759,11 @@ String _pdfContentText(String content, Map<String, Map<int, String>> fontMaps) {
       .replaceAll(RegExp(r'\n{3,}'), '\n\n');
 }
 
-String _applyMap(String text, Map<int, String>? map) {
-  if (map == null || map.isEmpty) return text;
-  // Two-byte codes packed in latin1 chars (CID fonts without hex).
-  if (text.length >= 2 &&
+String _applyMap(String text, _FontInfo? font) {
+  if (font == null || font.map.isEmpty) return text;
+  final map = font.map;
+  if (font.codeBytes == 2 &&
+      text.length >= 2 &&
       text.length.isEven &&
       text.codeUnits.every((c) => c < 256)) {
     final buf = StringBuffer();
