@@ -39,7 +39,15 @@ One Flutter codebase + one Rust core, released for all four platforms:
 
 ## Status
 
-🚧 **v1.0.1 test build (UI audit + error hunt + Whisper-tiny fast pack).** UI audit all screens 360/768/1280 light/dark + large text; corrupt/empty/huge-input error fixes; optional Whisper-tiny int8 pack (41.9 MB with shared vocab, fastest, lower accuracy than base, not yet measured) with Tiny/Base/Small picker. Previous: v1.0.0 stability. A newer GitHub
+**v1.2.1 (PDF Reader read fix + OCR).** PDF text reads all font
+names with per-page font maps, nested page tree, visual-order
+e-vowel reordered to logical Unicode, Form XObject text included;
+scanned PDFs show Run OCR with per-page progress (honest error
+where no engine — Android OCR pack pending). Previous: v1.2.0
+UI/UX all pages (loading/skeleton/progress, voice cards keep their
+original style); v1.1.3 Speak dialog + PDF text fix + macOS DMG;
+v1.1.0 P0/P1 review + Reader. Earlier: v1.0.1 UI audit + Whisper-tiny
+fast pack; v1.0.0 stability. A newer GitHub
 release tag offers Download & Install in-app: the platform asset
 downloads with progress and the system installer opens directly —
 on Android it installs over the old version, keeping downloaded
