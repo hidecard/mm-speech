@@ -121,7 +121,7 @@ flutter run
 - [Mm Cut](https://github.com/hidecard/mm-cut) — free cross-platform video
   editor with Burmese auto captions and AI voice.
 - [AtuThin](https://www.atuthin.com/) — free Burmese learning site,
-  385 courses.
+  396 courses.
 
 ## License
 
